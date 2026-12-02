@@ -39,19 +39,35 @@ class ArrearsReportService
         })->filter(fn ($row) => $row['remaining'] > 0)->values()->toArray();
     }
 
+    /**
+     * هل لجانب الملاك معنى تحت هذه الفلاتر؟
+     *
+     * التزام المالك على مستوى العقار لا الوحدة ولا المستأجر. فعند الفلترة
+     * بأحدهما لا يوجد جواب صحيح: الصفر يُقرأ كـ"لا مستحقات" وهو غير صحيح،
+     * ومبلغ العقار كاملاً نسبةٌ خاطئة لوحدة واحدة. فنقول "لا ينطبق" صراحةً.
+     */
+    public function ownerScopeApplies(ReportFilters $filters): bool
+    {
+        return ! $filters->unitId && ! $filters->tenantId;
+    }
+
     // ─── دفعات الملاك المتأخرة ───────────────────────────────────────
     public function ownerOverdue(ReportFilters $filters): array
     {
+        if (! $this->ownerScopeApplies($filters)) {
+            return [];
+        }
+
         $query = PropertyLeaseSchedule::query()
             ->with(['lease.property'])
             ->whereIn('status', ['partial', 'overdue'])
             ->where('remaining_amount', '>', 0)
-            ->whereDate('due_date', '<', now()->toDateString());
-
-        // فلتر العقار إذا محدد
-        if ($filters->propertyId) {
-            $query->whereHas('lease', fn ($q) => $q->where('property_id', $filters->propertyId));
-        }
+            ->whereDate('due_date', '<', now()->toDateString())
+            // الفلاتر الزمنية كانت تُطبَّق على جانب المستأجرين وحده، فنصفا
+            // الشاشة يستجيبان لنفس الفلتر بشكل مختلف.
+            ->when($filters->dateFrom, fn ($q) => $q->whereDate('due_date', '>=', $filters->dateFrom))
+            ->when($filters->dateTo,   fn ($q) => $q->whereDate('due_date', '<=', $filters->dateTo))
+            ->when($filters->propertyId, fn ($q) => $q->whereHas('lease', fn ($l) => $l->where('property_id', $filters->propertyId)));
 
         return $query->get()->map(function ($schedule) {
             return [
@@ -80,8 +96,9 @@ class ArrearsReportService
     public function aging(ReportFilters $filters): array
     {
         return [
-            'tenant' => $this->bucketByAge($this->overdue($filters)),       // مستحق لنا
-            'owner'  => $this->bucketByAge($this->ownerOverdue($filters)),  // مستحق علينا
+            'tenant'        => $this->bucketByAge($this->overdue($filters)),       // مستحق لنا
+            'owner'         => $this->bucketByAge($this->ownerOverdue($filters)),  // مستحق علينا
+            'owner_applies' => $this->ownerScopeApplies($filters),
         ];
     }
 

@@ -60,24 +60,51 @@
                 <div class="erp-card p-6 border-2 border-emerald-200 bg-emerald-50/50">
                     <div class="text-xs font-bold text-emerald-600 mb-3">💰 إجمالي الوارد</div>
                     <div class="text-3xl font-black text-emerald-700">{{ number_format($net['income_required'], 0) }}</div>
-                    <div class="text-xs text-emerald-600 mt-1">مستحق · مدفوع: {{ number_format($net['income_paid'], 0) }} ر.س</div>
-                    <div class="mt-3 text-xs text-emerald-600">نسبة التحصيل: <span class="font-black">{{ $net['income_rate'] }}%</span></div>
+                    <div class="text-xs text-emerald-600 mt-1">شامل الضريبة · مدفوع: {{ number_format($net['income_paid'], 0) }} ر.س</div>
+                    <div class="mt-2 text-xs text-emerald-700">
+                        بدون الضريبة: <span class="font-black">{{ number_format($net['income_required'] - $net['income_vat'], 0) }}</span>
+                        <span class="text-emerald-600">(ضريبة {{ number_format($net['income_vat'], 0) }})</span>
+                    </div>
+                    <div class="mt-2 text-xs text-emerald-600">نسبة التحصيل: <span class="font-black">{{ $net['income_rate'] }}%</span></div>
                 </div>
+
                 <div class="erp-card p-6 border-2 border-rose-200 bg-rose-50/50">
                     <div class="text-xs font-bold text-rose-600 mb-3">💸 إجمالي الصادر (ملاك)</div>
-                    <div class="text-3xl font-black text-rose-700">{{ number_format($net['outgoing_required'], 0) }}</div>
-                    <div class="text-xs text-rose-600 mt-1">مستحق · مدفوع: {{ number_format($net['outgoing_paid'], 0) }} ر.س</div>
-                    @if($net['outgoing_overdue'] > 0)
-                        <div class="mt-3 text-xs font-bold text-rose-700">⚠ متأخر: {{ number_format($net['outgoing_overdue'], 0) }} ر.س</div>
+                    @if($net['outgoing_applies'])
+                        <div class="text-3xl font-black text-rose-700">{{ number_format($net['outgoing_required'], 0) }}</div>
+                        <div class="text-xs text-rose-600 mt-1">شامل الضريبة · مدفوع: {{ number_format($net['outgoing_paid'], 0) }} ر.س</div>
+                        <div class="mt-2 text-xs text-rose-700">
+                            بدون الضريبة: <span class="font-black">{{ number_format($net['outgoing_required'] - $net['outgoing_vat'], 0) }}</span>
+                            <span class="text-rose-600">(ضريبة {{ number_format($net['outgoing_vat'], 0) }})</span>
+                        </div>
+                        @if($net['outgoing_overdue'] > 0)
+                            <div class="mt-2 text-xs font-bold text-rose-700">⚠ متأخر: {{ number_format($net['outgoing_overdue'], 0) }} ر.س</div>
+                        @endif
+                    @else
+                        <div class="text-3xl font-black text-slate-400">—</div>
+                        <div class="mt-2 text-xs text-slate-500 leading-relaxed">
+                            التزام المالك على مستوى العقار، فلا ينطبق عند الفلترة بوحدة أو مستأجر.
+                        </div>
                     @endif
                 </div>
+
                 <div class="erp-card p-6 border-2 border-blue-200 bg-blue-50/50">
-                    <div class="text-xs font-bold text-blue-600 mb-3">📊 الصافي</div>
-                    <div class="text-3xl font-black {{ $net['net_required'] >= 0 ? 'text-blue-700' : 'text-rose-700' }}">
-                        {{ number_format($net['net_required'], 0) }}
-                    </div>
-                    <div class="text-xs text-blue-600 mt-1">صافي مدفوع: {{ number_format($net['net_paid'], 0) }} ر.س</div>
-                    <div class="mt-3 text-xs text-blue-600">هامش الربح: <span class="font-black">{{ $net['net_margin'] }}%</span></div>
+                    <div class="text-xs font-bold text-blue-600 mb-3">📊 الفرق بعد الضريبة</div>
+                    @if($net['outgoing_applies'])
+                        <div class="text-3xl font-black {{ $net['net_of_vat'] >= 0 ? 'text-blue-700' : 'text-rose-700' }}">
+                            {{ number_format($net['net_of_vat'], 0) }}
+                        </div>
+                        <div class="text-xs text-blue-600 mt-1">شامل الضريبة: {{ number_format($net['net_required'], 0) }} ر.س</div>
+                        <div class="mt-2 text-xs text-blue-600">
+                            الهامش: <span class="font-black">{{ $net['net_margin'] !== null ? $net['net_margin'].'%' : '—' }}</span>
+                            <span class="block text-blue-500 mt-0.5">قبل الصيانة والمصاريف الإدارية</span>
+                        </div>
+                    @else
+                        <div class="text-3xl font-black text-slate-400">—</div>
+                        <div class="mt-2 text-xs text-slate-500 leading-relaxed">
+                            غير معرَّف بلا صادر — أزل فلتر الوحدة أو المستأجر.
+                        </div>
+                    @endif
                 </div>
             </div>
 
@@ -217,10 +244,20 @@
                             <p class="mt-0.5 text-xs text-slate-500">{{ $cfg['note'] }}</p>
                         </div>
                         <span class="text-lg font-black {{ $cfg['value'] }}">
-                            {{ number_format($arrearsAging[$side]['total'], 2) }} ر.س
+                            @if($side === 'owner' && ! $arrearsAging['owner_applies'])
+                                <span class="text-slate-400">—</span>
+                            @else
+                                {{ number_format($arrearsAging[$side]['total'], 2) }} ر.س
+                            @endif
                         </span>
                     </div>
 
+                    @if($side === 'owner' && ! $arrearsAging['owner_applies'])
+                        <p class="rounded-2xl bg-slate-50 px-4 py-5 text-center text-xs text-slate-500 leading-relaxed">
+                            التزام المالك على مستوى العقار، فلا ينطبق عند الفلترة بوحدة أو مستأجر.
+                            <span class="block mt-1 text-slate-400">الصفر هنا كان يُقرأ كـ«لا مستحقات» وهو غير صحيح.</span>
+                        </p>
+                    @else
                     <div class="grid gap-3 md:grid-cols-4">
                         @foreach($agingBuckets as $key => $label)
                             <div class="rounded-2xl bg-slate-50 p-4 text-center">
@@ -232,6 +269,7 @@
                             </div>
                         @endforeach
                     </div>
+                    @endif
                 </div>
             @endforeach
         </div>

@@ -18,14 +18,19 @@ class IncomeReportService
         $scheduleQuery = PaymentSchedule::query();
         app(ReportQueryService::class)->applyScheduleFilters($scheduleQuery, $filters);
 
-        $required  = (clone $scheduleQuery)->sum('total_amount');
-        $paid      = (clone $scheduleQuery)->sum('paid_amount');
+        $required  = (float) (clone $scheduleQuery)->sum('total_amount');
+        $paid      = (float) (clone $scheduleQuery)->sum('paid_amount');
+        $vat       = (float) (clone $scheduleQuery)->sum('vat_amount');
         $remaining = max($required - $paid, 0);
 
         return [
             'required'        => round($required, 2),
             'paid'            => round($paid, 2),
             'remaining'       => round($remaining, 2),
+            // الضريبة محصَّلة لصالح هيئة الزكاة والضريبة لا إيراداً للشركة،
+            // فإجمالي شامل لها يبالغ في الإيراد وفي الهامش المحسوب عليه.
+            'vat'             => round($vat, 2),
+            'net_of_vat'      => round($required - $vat, 2),
             'collection_rate' => $required > 0 ? round(($paid / $required) * 100, 2) : 0,
         ];
     }

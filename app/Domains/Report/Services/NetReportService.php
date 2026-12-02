@@ -19,10 +19,21 @@ class NetReportService
         $inc = $this->income->summary($filters);
         $out = $this->outgoing->summary($filters);
 
-        $netRequired = round($inc['required'] - $out['required'], 2);
-        $netPaid     = round($inc['paid'] - $out['paid'], 2);
+        // عند الفلترة بوحدة أو مستأجر لا يوجد صادر قابل للنسبة، فالفرق غير
+        // معرَّف. إرجاع null أصدق من صفر يُقرأ كربح.
+        $applies     = $out['applies'];
+        $netRequired = $applies ? round($inc['required'] - $out['required'], 2) : null;
+        $netPaid     = $applies ? round($inc['paid'] - $out['paid'], 2) : null;
+        $netOfVat    = $applies ? round($inc['net_of_vat'] - $out['net_of_vat'], 2) : null;
 
         return [
+            'outgoing_applies'   => $applies,
+
+            // الفرق بعد استبعاد الضريبة من الطرفين — الأقرب لهامش حقيقي
+            'net_of_vat'         => $netOfVat,
+            'income_vat'         => $inc['vat'],
+            'outgoing_vat'       => $out['vat'],
+
             // الوارد
             'income_required'    => $inc['required'],
             'income_paid'        => $inc['paid'],
@@ -39,9 +50,10 @@ class NetReportService
             // الصافي
             'net_required'       => $netRequired,
             'net_paid'           => $netPaid,
-            'net_margin'         => $inc['required'] > 0
-                                    ? round(($netRequired / $inc['required']) * 100, 2)
-                                    : 0,
+            // الهامش يُقاس على أساس صافي الضريبة من الطرفين
+            'net_margin'         => ($applies && $inc['net_of_vat'] > 0)
+                                    ? round(($netOfVat / $inc['net_of_vat']) * 100, 2)
+                                    : null,
         ];
     }
 

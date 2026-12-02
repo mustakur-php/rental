@@ -69,8 +69,16 @@ class ReportsDashboard extends Component
             'fontDir'      => [storage_path('fonts/')],
             'fontdata'     => [
                 'cairo' => [
-                    'R'          => 'Cairo-Regular.ttf',
-                    'useOTL'     => 0xFF,
+                    'R' => 'Cairo-Regular.ttf',
+                    // 0x04 = سمات OpenType الإلزامية للعربية (تشبيك الحروف).
+                    //
+                    // كانت 0xFF تُفعّل السمات كلها ومنها تموضع العلامات، فيصل
+                    // mPDF إلى مسار MarkGlyphSets غير المنفَّذ عنده ويرمي
+                    // استثناءً: "This font [cairo] contains MarkGlyphSets".
+                    // أي أن تصدير PDF كان يفشل كلياً لأي نص فيه تشكيل — وقد
+                    // أسقط فعلاً تبويبَي "الصافي" و"الوارد" بسبب شدّة واحدة
+                    // في كلمة "المحصّل".
+                    'useOTL'     => 0x04,
                     'useKashida' => 75,
                 ],
             ],

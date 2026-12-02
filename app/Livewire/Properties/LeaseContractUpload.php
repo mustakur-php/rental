@@ -3,6 +3,7 @@
 namespace App\Livewire\Properties;
 
 use App\Domains\Property\Models\PropertyLease;
+use App\Traits\HasPermissionGuard;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -10,7 +11,7 @@ use Livewire\WithFileUploads;
 
 class LeaseContractUpload extends Component
 {
-    use WithFileUploads;
+    use WithFileUploads, HasPermissionGuard;
 
     public ?int   $leaseId     = null;
     public ?string $currentPath = null;
@@ -37,6 +38,12 @@ class LeaseContractUpload extends Component
 
     public function save(): void
     {
+        // حماية المسار (permission:properties.view) تحرس فتح الصفحة لا استدعاء
+        // الإجراء — فبدون هذا السطر يستطيع حساب للقراءة فقط استبدال ملف العقد.
+        if (! $this->requirePermission('properties.edit')) {
+            return;
+        }
+
         $this->validate([
             'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ], [
@@ -66,6 +73,11 @@ class LeaseContractUpload extends Component
 
     public function deleteFile(): void
     {
+        // حذف نهائي بلا سلة محذوفات ولا نسخة احتياطية — يتطلب صلاحية تعديل
+        if (! $this->requirePermission('properties.edit')) {
+            return;
+        }
+
         if (! $this->leaseId || ! $this->currentPath) {
             return;
         }

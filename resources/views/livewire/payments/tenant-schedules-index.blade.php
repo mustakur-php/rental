@@ -214,7 +214,8 @@
             </div>
             <div class="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
                 <button wire:click="$set('showNoteModal', false)" class="erp-btn-soft">إلغاء</button>
-                <button wire:click="saveNote" class="rounded-2xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-600">
+                <button wire:click="saveNote" wire:loading.attr="disabled" wire:target="saveNote"
+                        class="rounded-2xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-600 disabled:opacity-60">
                     حفظ الملاحظة
                 </button>
             </div>

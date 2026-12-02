@@ -566,7 +566,14 @@
 
             <div class="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
                 <button wire:click="$set('{{ $showCreateModal ? 'showCreateModal' : 'showEditModal' }}', false)" class="erp-btn-soft">إلغاء</button>
-                <button wire:click="{{ $showCreateModal ? 'createProperty' : 'updateProperty' }}" class="erp-btn-primary">حفظ</button>
+                @php $saveAction = $showCreateModal ? 'createProperty' : 'updateProperty'; @endphp
+                <button wire:click="{{ $saveAction }}"
+                        wire:loading.attr="disabled"
+                        wire:target="{{ $saveAction }}"
+                        class="erp-btn-primary">
+                    <span wire:loading.remove wire:target="{{ $saveAction }}">حفظ</span>
+                    <span wire:loading wire:target="{{ $saveAction }}">جارٍ الحفظ...</span>
+                </button>
             </div>
         </x-rental.modal>
     @endif

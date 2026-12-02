@@ -4,6 +4,7 @@ namespace App\Domains\Payment\Models;
 
 use App\Enums\PaymentScheduleStatus;
 use App\Domains\Contract\Models\Contract;
+use App\Traits\LogsModelActivity;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,7 +12,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PaymentSchedule extends Model
 {
-    use HasFactory;
+    use HasFactory, LogsModelActivity;
+
+    /** التحديثات وحدها — توليد جدولة العقد ينشئ عشرات الصفوف دفعةً */
+    protected static $recordEvents = ['updated'];
 
     protected $fillable = [
         'contract_id',
@@ -68,6 +72,17 @@ class PaymentSchedule extends Model
     public function scopeUnpaid($query)
     {
         return $query->where('remaining_amount', '>', 0);
+    }
+
+    /** حقول المال والسداد فقط */
+    public function getActivitylogOptions(): \Spatie\Activitylog\LogOptions
+    {
+        return \Spatie\Activitylog\LogOptions::defaults()
+            ->logOnly(['paid_amount', 'remaining_amount', 'status', 'paid_at'])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs()
+            ->useLogName('أقساط المستأجرين')
+            ->setDescriptionForEvent(fn (string $event) => 'تم تعديل قسط مستأجر');
     }
 
     public function refreshPaymentStatus(): void

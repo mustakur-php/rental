@@ -9,6 +9,7 @@ use App\Domains\Property\Models\PropertyLeasePeriod;
 use App\Domains\Property\Models\PropertyLeaseSchedule;
 use App\Traits\HasPermissionGuard;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -143,25 +144,31 @@ class PropertyIndex extends Component
         $this->validate($this->rules());
         $this->validateLeaseEscalationPeriods();
 
-        $property = Property::create([
-            'company_id'     => $this->form['company_id'],
-            'code'           => $this->form['code'],
-            'name'           => $this->form['name'],
-            'type'           => $this->form['type'],
-            'ownership_type' => $this->form['ownership_type'],
-            'city'           => $this->form['city'],
-            'district'       => $this->form['district'],
-            'address'        => $this->form['address'],
-            'description'    => $this->form['description'],
-            'status'         => $this->form['status'],
-        ]);
+        // عقار + عقد مالك + فترات تصاعد + جدولة أقساط = أربع كتابات مترابطة.
+        // فشل جزئي يترك عقاراً بلا جدولة أو عقداً بأقساط ناقصة — خلل مالي صامت.
+        DB::transaction(function () {
+            $property = Property::create([
+                'company_id'     => $this->form['company_id'],
+                'code'           => $this->form['code'],
+                'name'           => $this->form['name'],
+                'type'           => $this->form['type'],
+                'ownership_type' => $this->form['ownership_type'],
+                'city'           => $this->form['city'],
+                'district'       => $this->form['district'],
+                'address'        => $this->form['address'],
+                'description'    => $this->form['description'],
+                'status'         => $this->form['status'],
+            ]);
 
-        if ($this->form['ownership_type'] === 'leased') {
-            $this->createLeaseForProperty($property);
-            // أبلغ كومبوننت رفع الملف بمعرّف العقد لإتمام الرفع إن وُجد ملف مختار
-            if ($this->editingLease) {
-                $this->dispatch('lease-created', leaseId: $this->editingLease->id);
+            if ($this->form['ownership_type'] === 'leased') {
+                $this->createLeaseForProperty($property);
             }
+        });
+
+        // خارج المعاملة عمداً: الحدث يصل لكومبوننت الرفع عبر المتصفح، فلا معنى
+        // لإطلاقه قبل أن تُثبَّت الكتابة.
+        if ($this->form['ownership_type'] === 'leased' && $this->editingLease) {
+            $this->dispatch('lease-created', leaseId: $this->editingLease->id);
         }
 
         $this->showCreateModal = false;
@@ -224,6 +231,9 @@ class PropertyIndex extends Component
         $this->validateLeaseEscalationPeriods();
         $property = Property::findOrFail($this->editingPropertyId);
 
+        // syncLeaseSchedules يحذف الجدولة القديمة ويعيد توليدها — فانقطاعٌ في
+        // منتصفه يترك عقداً بلا أقساط إطلاقاً.
+        DB::transaction(function () use ($property) {
         $property->update([
             'company_id'     => $this->form['company_id'],
             'code'           => $this->form['code'],
@@ -274,6 +284,7 @@ class PropertyIndex extends Component
                 $this->createLeaseForProperty($property);
             }
         }
+        });
 
         $this->showEditModal = false;
         $this->dispatch('notify', message: 'تم تحديث العقار بنجاح');

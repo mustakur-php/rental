@@ -7,6 +7,7 @@ use App\Enums\PaymentScheduleStatus;
 use App\Enums\UnitStatus;
 use App\Traits\HasPermissionGuard;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
 use App\Domains\Contract\Models\Contract;
@@ -86,31 +87,37 @@ class ContractIndex extends Component
             ? ContractStatus::EarlyEnded
             : ContractStatus::Ended;
 
-        // 1) تحديث العقد
-        $contract->update([
-            'status'             => $newStatus->value,
-            'termination_date'   => $terminationDate->toDateString(),
-            'termination_reason' => $this->terminateForm['reason'],
-            'termination_notes'  => $this->terminateForm['notes'] ?: null,
-        ]);
-
-        // 2) تحرير الوحدة
-        $contract->unit?->update(['status' => UnitStatus::Vacant->value]);
-
-        // 3) إلغاء الأقساط المستقبلية فقط (due_date > تاريخ الإنهاء)
-        //    الأقساط المتأخرة والجزئية التي مرّ تاريخها تبقى كـ"دين" على المستأجر
-        $contract->paymentSchedules()
-            ->whereIn('status', [
-                PaymentScheduleStatus::Pending->value,
-                PaymentScheduleStatus::NearDue->value,
-                PaymentScheduleStatus::Due->value,
-                PaymentScheduleStatus::Partial->value,
-            ])
-            ->where('due_date', '>', $terminationDate->toDateString())
-            ->update([
-                'status'           => PaymentScheduleStatus::Cancelled->value,
-                'remaining_amount' => 0,
+        // ثلاث كتابات على ثلاثة جداول: إمّا أن تتم كلها أو لا شيء منها.
+        // بدون المعاملة، فشلٌ بعد الخطوة الأولى يترك عقداً منتهياً ووحدةً ما
+        // زالت "مؤجّرة" فلا يمكن تأجيرها، وأقساطاً مستقبلية حيّة تولّد مطالبات
+        // على مستأجر غادر.
+        DB::transaction(function () use ($contract, $terminationDate, $newStatus) {
+            // 1) تحديث العقد
+            $contract->update([
+                'status'             => $newStatus->value,
+                'termination_date'   => $terminationDate->toDateString(),
+                'termination_reason' => $this->terminateForm['reason'],
+                'termination_notes'  => $this->terminateForm['notes'] ?: null,
             ]);
+
+            // 2) تحرير الوحدة
+            $contract->unit?->update(['status' => UnitStatus::Vacant->value]);
+
+            // 3) إلغاء الأقساط المستقبلية فقط (due_date > تاريخ الإنهاء)
+            //    الأقساط المتأخرة والجزئية التي مرّ تاريخها تبقى كـ"دين" على المستأجر
+            $contract->paymentSchedules()
+                ->whereIn('status', [
+                    PaymentScheduleStatus::Pending->value,
+                    PaymentScheduleStatus::NearDue->value,
+                    PaymentScheduleStatus::Due->value,
+                    PaymentScheduleStatus::Partial->value,
+                ])
+                ->where('due_date', '>', $terminationDate->toDateString())
+                ->update([
+                    'status'           => PaymentScheduleStatus::Cancelled->value,
+                    'remaining_amount' => 0,
+                ]);
+        });
 
         $this->showTerminateModal = false;
         $this->terminatingContractId = null;

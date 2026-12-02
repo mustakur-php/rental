@@ -3,6 +3,7 @@
 namespace App\Domains\Property\Models;
 
 use App\Domains\Attachment\Models\Attachment;
+use App\Traits\LogsModelActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\Storage;
 
 class PropertyLease extends Model
 {
+    use LogsModelActivity;
+
     protected $fillable = [
         'property_id', 'owner_name', 'owner_mobile', 'owner_iban',
         'lease_contract_number', 'contract_file_path', 'start_date', 'end_date',

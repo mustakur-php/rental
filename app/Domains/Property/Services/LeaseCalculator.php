@@ -2,6 +2,7 @@
 
 namespace App\Domains\Property\Services;
 
+use App\Domains\Payment\Services\BillingCycle;
 use Carbon\Carbon;
 use DateTimeInterface;
 
@@ -46,21 +47,12 @@ final class LeaseCalculator
     }
 
     /**
-     * عدد الأشهر في دورة السداد.
-     *
-     * الأسماء المزدوجة (bimonthly/two_months، semi_annual/semi_annually)
-     * موجودة في بيانات قائمة فلا تُحذف.
+     * حساب الدورة مشترك مع عقود المستأجرين، فمصدره واحد: BillingCycle.
+     * هذان الغلافان يُبقيان الواجهة هنا مريحة بلا نسخة ثانية من المنطق.
      */
     public static function cycleMonths(string $cycle): int
     {
-        return match ($cycle) {
-            'monthly'                   => 1,
-            'two_months', 'bimonthly'   => 2,
-            'quarterly'                 => 3,
-            'semi_annually', 'semi_annual' => 6,
-            'annually', 'annual'        => 12,
-            default                     => 1,
-        };
+        return BillingCycle::months($cycle);
     }
 
     /** عدد الأقساط بين تاريخين، مُقرَّباً للأعلى: 14 شهراً ربع سنوي = 5 */
@@ -69,13 +61,7 @@ final class LeaseCalculator
         string|DateTimeInterface $endDate,
         string $cycle
     ): int {
-        $start = Carbon::parse($startDate)->startOfDay();
-        $end   = Carbon::parse($endDate)->startOfDay();
-
-        // addDay لأن تاريخ النهاية شامل: 2026-01-01 → 2026-12-31 سنة كاملة
-        $totalMonths = (int) $start->diffInMonths($end->copy()->addDay());
-
-        return max(1, (int) ceil($totalMonths / self::cycleMonths($cycle)));
+        return BillingCycle::installmentsBetween($startDate, $endDate, $cycle);
     }
 
     /** الإيجار السنوي محسوباً رجوعاً من إجمالي مخزون (يُستخدم عند التعديل) */

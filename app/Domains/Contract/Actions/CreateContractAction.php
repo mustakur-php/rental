@@ -6,6 +6,7 @@ use App\Domains\Contract\Data\ContractData;
 use App\Domains\Contract\Models\Contract;
 use App\Domains\Contract\Models\ContractPeriod;
 use App\Domains\Payment\Models\PaymentSchedule;
+use App\Domains\Payment\Services\BillingCycle;
 use App\Domains\Tenant\Models\Tenant;
 use App\Domains\Unit\Models\Unit;
 use App\Enums\ContractStatus;
@@ -13,6 +14,7 @@ use App\Enums\PaymentScheduleStatus;
 use App\Enums\UnitStatus;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CreateContractAction
@@ -83,21 +85,10 @@ class CreateContractAction
 
     private function installmentsCount(string $startDate, string $endDate, string $cycle): int
     {
-        $start     = Carbon::parse($startDate)->startOfDay();
-        $end       = Carbon::parse($endDate)->startOfDay();
-        $monthStep = $this->cycleMonths($cycle);
-
-        // Add one day to end to treat it as an exclusive boundary, then compare
-        // full calendar months. This avoids the day-compression drift caused by
-        // addMonthsNoOverflow when the start day exceeds the target month's length
-        // (e.g. May 31 → Jun 30 → ... → May 28, which wrongly fits a 13th iteration
-        // inside a May 31–May 30 contract).
-        // Use ceil so a ~35-month annual contract produces 3 payments (months 1, 13, 25)
-        // instead of 2 — floor(35/12)=2 while ceil(35/12)=3, which is correct.
-        $totalMonths = (int) $start->diffInMonths($end->copy()->addDay());
-        $count       = (int) ceil($totalMonths / $monthStep);
-
-        return max(1, $count);
+        // كان هذا الحساب منسوخاً هنا وفي حساب عقود الملاك، متطابقاً
+        // حرفياً — وهذا ما يجعل التباعد خطيراً. المصدر الآن واحد،
+        // وشرح الحدّ الشامل والتقريب للأعلى في BillingCycle.
+        return BillingCycle::installmentsBetween($startDate, $endDate, $cycle);
     }
 
     private function createPaymentSchedules(Contract $contract, int $installmentsCount): void
@@ -211,18 +202,19 @@ class CreateContractAction
 
     private function cycleMonths(string $cycle): int
     {
-        return match ($cycle) {
-            'monthly' => 1,
-            'two_months', 'bimonthly' => 2,
-            'quarterly' => 3,
-            'semi_annually', 'semi_annual' => 6,
-            'annually', 'annual' => 12,
-            default => 1,
-        };
+        return BillingCycle::months($cycle);
     }
 
+    /**
+     * contracts.code فريد في قاعدة البيانات، فالتصادم خطأ صريح لا
+     * تكراراً صامتاً. كان اللاحق random_int(100, 999) مع طابع زمني
+     * بالثانية: عقدان في الثانية نفسها يتصادمان باحتمال 1 من 900.
+     * هذا ليس احتمالاً نظرياً — النمط نفسه في أكواد الدفعات تصادم
+     * فعلاً في حزمة اختبارات هذا المشروع. Str::random(6) يُنزل
+     * الاحتمال إلى 1 من ملياري حالة.
+     */
     private function generateCode(): string
     {
-        return 'CON-' . now()->format('Ymd-His') . '-' . random_int(100, 999);
+        return 'CON-'.now()->format('Ymd-His').'-'.Str::upper(Str::random(6));
     }
 }

@@ -46,6 +46,18 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      # public/build متجاهل في git، و@vite يرمي استثناءً بلا manifest.json
+      # فترجع كل صفحة 500. بدون هذه الخطوة تفشل كل اختبارات التصفّح.
+      - name: بناء الأصول للاختبارات
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
       - name: تشغيل الاختبارات
         run: php artisan test
 
@@ -60,9 +72,10 @@ jobs:
           php-version: '8.3'
           coverage: none
 
-      # يقرأ composer.lock ولا يحتاج vendor
+      # --locked يدقّق composer.lock مباشرةً. بدونه يطلب vendor مثبّتاً
+      # ويخرج بخطأ "No installed packages found".
       - name: تدقيق اعتماديات PHP
-        run: composer audit --no-interaction
+        run: composer audit --locked --no-interaction
 
       - uses: actions/setup-node@v4
         with:

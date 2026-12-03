@@ -1,0 +1,116 @@
+name: CI
+
+# بوابة جودة على كل دفع وكل طلب دمج.
+#
+# 95 اختباراً كانت موجودة ولا شيء يُجبر على تشغيلها، ومرّ من هذه الفجوة في
+# جلسة واحدة: علامة BOM عطّلت Livewire بصمت، وتصدير PDF ظل مكسوراً، وأصول
+# الواجهة بقيت خمسة أشهر بلا بناء. كل فحص أدناه يغلق واحدة منها.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: الاختبارات
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تهيئة PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          # نطابق إنتاج السيرفر، لا أحدث إصدار متاح
+          php-version: '8.3'
+          extensions: mbstring, intl, zip, gd, pdo_sqlite, bcmath
+          coverage: none
+
+      - name: استرجاع كاش composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: تثبيت اعتماديات PHP
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: تهيئة البيئة
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: تشغيل الاختبارات
+        run: php artisan test
+
+  security:
+    name: فحص الثغرات
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      # يقرأ composer.lock ولا يحتاج vendor
+      - name: تدقيق اعتماديات PHP
+        run: composer audit --no-interaction
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: تدقيق اعتماديات الواجهة
+        run: npm audit --audit-level=high
+
+  assets:
+    name: بناء الأصول
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      # يكشف كسر البناء قبل النشر، لا بعده
+      - run: npm run build
+
+  hygiene:
+    name: سلامة الملفات
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: لا علامة BOM في ملفات Blade أو PHP
+        run: |
+          # BOM قبل العنصر الجذر يجعل Livewire يحقن wire:snapshot في عنصر
+          # متداخل، فتموت كل ارتباطات wire: بصمت بلا خطأ في أي سجل.
+          found=0
+          while IFS= read -r -d '' f; do
+            if [ "$(head -c 3 "$f" | xxd -p)" = "efbbbf" ]; then
+              echo "::error file=$f::الملف يبدأ بعلامة BOM — تكسر ارتباطات Livewire بصمت"
+              found=1
+            fi
+          done < <(find resources app -name '*.blade.php' -o -name '*.php' -print0)
+          exit $found
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: فحص صياغة PHP
+        run: find app database routes tests -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null

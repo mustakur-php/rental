@@ -5,9 +5,9 @@ namespace App\Livewire\Properties;
 use App\Domains\Company\Models\Company;
 use App\Domains\Property\Models\Property;
 use App\Domains\Property\Models\PropertyLease;
-use App\Domains\Property\Models\PropertyLeasePeriod;
+use App\Domains\Property\Actions\SavePropertyLeaseAction;
+use App\Domains\Property\Data\PropertyLeaseData;
 use App\Domains\Property\Services\LeaseCalculator;
-use App\Domains\Property\Services\LeaseScheduleGenerator;
 use App\Traits\HasPermissionGuard;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -161,7 +161,7 @@ class PropertyIndex extends Component
             ]);
 
             if ($this->form['ownership_type'] === 'leased') {
-                $this->createLeaseForProperty($property);
+                $this->saveLeaseForProperty($property);
             }
         });
 
@@ -231,8 +231,8 @@ class PropertyIndex extends Component
         $this->validateLeaseEscalationPeriods();
         $property = Property::findOrFail($this->editingPropertyId);
 
-        // syncLeaseSchedules يحذف الجدولة القديمة ويعيد توليدها — فانقطاعٌ في
-        // منتصفه يترك عقداً بلا أقساط إطلاقاً.
+        // حفظ عقد المالك يحذف الجدولة القديمة ويعيد توليدها — فانقطاعٌ
+        // في منتصفه يترك عقداً بلا أقساط إطلاقاً.
         DB::transaction(function () use ($property) {
         $property->update([
             'company_id'     => $this->form['company_id'],
@@ -248,41 +248,7 @@ class PropertyIndex extends Component
         ]);
 
         if ($this->form['ownership_type'] === 'leased') {
-            if ($this->has_lease_escalation) {
-                $this->recomputeLeasePeriodAmounts();
-            }
-
-            $existing = $property->activeLease;
-            if ($existing) {
-                $totalAmount  = $this->calcLeaseTotalAmount();
-                $vatRate      = (float) ($this->form['lease_vat_rate'] ?? 0);
-                $vatAmount    = round($totalAmount * $vatRate / 100, 2);
-                $totalWithVat = round($totalAmount + $vatAmount, 2);
-                $existing->update([
-                    'owner_name'            => $this->form['owner_name'],
-                    'owner_mobile'          => $this->form['owner_mobile'],
-                    'owner_iban'            => $this->form['owner_iban'],
-                    'lease_contract_number' => $this->form['lease_contract_number'],
-                    'start_date'            => $this->form['lease_start_date'],
-                    'end_date'              => $this->form['lease_end_date'],
-                    'total_amount'          => $totalAmount,
-                    'vat_rate'              => $vatRate,
-                    'vat_amount'            => $vatAmount,
-                    'total_with_vat'        => $totalWithVat,
-                    'payment_cycle'         => $this->form['lease_payment_cycle'],
-                ]);
-                $this->editingLease = $existing->fresh();
-
-                if ($this->has_lease_escalation) {
-                    $this->savePropertyLeasePeriods($existing);
-                } else {
-                    $existing->periods()->delete();
-                }
-
-                $this->syncLeaseSchedules($existing);
-            } else {
-                $this->createLeaseForProperty($property);
-            }
+            $this->saveLeaseForProperty($property);
         }
         });
 
@@ -388,66 +354,23 @@ class PropertyIndex extends Component
         $this->lease_periods = $this->leaseCalculator()->escalatedPeriods();
     }
 
-    private function savePropertyLeasePeriods(PropertyLease $lease): void
+    /**
+     * الإنشاء والتعديل مسار واحد في SavePropertyLeaseAction، كما لعقد
+     * المستأجر في CreateContractAction. كانا نسختين هنا تُجمّعان
+     * الحقول المالية كلٌّ على حدة.
+     */
+    private function saveLeaseForProperty(Property $property): void
     {
-        $lease->periods()->delete();
-        foreach ($this->lease_periods as $i => $period) {
-            PropertyLeasePeriod::create([
-                'property_lease_id'   => $lease->id,
-                'period_no'           => $i + 1,
-                'duration_months'     => (int) $period['duration_months'],
-                'annual_amount'       => (float) $period['annual_amount'],
-                'increase_percentage' => (float) ($period['increase_pct'] ?? 0),
-            ]);
-        }
-    }
-
-    protected function createLeaseForProperty(Property $property): void
-    {
-        if ($this->has_lease_escalation) {
-            $this->recomputeLeasePeriodAmounts();
-        }
-
-        $cycle        = $this->form['lease_payment_cycle'];
-        $totalAmount  = $this->calcLeaseTotalAmount();
-        $vatRate      = (float) ($this->form['lease_vat_rate'] ?? 0);
-        $vatAmount    = round($totalAmount * $vatRate / 100, 2);
-        $totalWithVat = round($totalAmount + $vatAmount, 2);
-        $installments = $this->calcLeaseInstallmentsCount();
-
-        $lease = PropertyLease::create([
-            'property_id'           => $property->id,
-            'owner_name'            => $this->form['owner_name'],
-            'owner_mobile'          => $this->form['owner_mobile'],
-            'owner_iban'            => $this->form['owner_iban'],
-            'lease_contract_number' => $this->form['lease_contract_number'],
-            'start_date'            => $this->form['lease_start_date'],
-            'end_date'              => $this->form['lease_end_date'],
-            'total_amount'          => $totalAmount,
-            'vat_rate'              => $vatRate,
-            'vat_amount'            => $vatAmount,
-            'total_with_vat'        => $totalWithVat,
-            'payment_cycle'         => $cycle,
-            'installments_count'    => $installments,
-            'status'                => 'active',
-        ]);
-        $this->editingLease = $lease;
-
-        if ($this->has_lease_escalation) {
-            $this->savePropertyLeasePeriods($lease);
-        }
-
-        // عدد الأقساط يُضبط من المولِّد نفسه بعد أن يعرف ما كتبه فعلاً
-        $this->syncLeaseSchedules($lease);
-    }
-
-    protected function syncLeaseSchedules(PropertyLease $lease): void
-    {
-        $generator = app(LeaseScheduleGenerator::class);
-
-        $this->lease_schedule_mode === 'manual'
-            ? $generator->generateManual($lease, $this->lease_manual_schedules)
-            : $generator->generateAuto($lease);
+        $this->editingLease = app(SavePropertyLeaseAction::class)->execute(
+            $property,
+            PropertyLeaseData::fromForm(
+                form:            $this->form,
+                hasEscalation:   $this->has_lease_escalation,
+                periods:         $this->lease_periods,
+                isManual:        $this->lease_schedule_mode === 'manual',
+                manualSchedules: $this->lease_manual_schedules,
+            )
+        );
     }
 
     protected function calculateLeaseInstallmentsCount(string|\DateTimeInterface $startDate, string|\DateTimeInterface $endDate, string $cycle): int

@@ -44,14 +44,6 @@ class PropertyMapBoard extends Component
         $this->activeMapId = $bestMap?->id;
     }
 
-    // ─── Active map helper ───────────────────────────
-    public function getActiveMapProperty(): ?PropertyMap
-    {
-        return $this->activeMapId
-            ? PropertyMap::with('markers.unit')->find($this->activeMapId)
-            : null;
-    }
-
     // ─── Map selection ───────────────────────────────
     public function selectMap(int $mapId): void
     {

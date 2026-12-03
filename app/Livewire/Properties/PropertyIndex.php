@@ -6,10 +6,9 @@ use App\Domains\Company\Models\Company;
 use App\Domains\Property\Models\Property;
 use App\Domains\Property\Models\PropertyLease;
 use App\Domains\Property\Models\PropertyLeasePeriod;
-use App\Domains\Property\Models\PropertyLeaseSchedule;
 use App\Domains\Property\Services\LeaseCalculator;
+use App\Domains\Property\Services\LeaseScheduleGenerator;
 use App\Traits\HasPermissionGuard;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -438,105 +437,17 @@ class PropertyIndex extends Component
             $this->savePropertyLeasePeriods($lease);
         }
 
-        if ($this->lease_schedule_mode === 'manual') {
-            $lease->update(['installments_count' => count($this->lease_manual_schedules)]);
-        }
-
+        // عدد الأقساط يُضبط من المولِّد نفسه بعد أن يعرف ما كتبه فعلاً
         $this->syncLeaseSchedules($lease);
     }
 
     protected function syncLeaseSchedules(PropertyLease $lease): void
     {
-        $hasPaidSchedules = $lease->schedules()
-            ->where(fn ($q) => $q->where('paid_amount', '>', 0)->orWhereIn('status', ['paid', 'partial']))
-            ->exists();
+        $generator = app(LeaseScheduleGenerator::class);
 
-        if ($hasPaidSchedules) {
-            return;
-        }
-
-        $lease->schedules()->delete();
-        $monthStep = $this->leaseCycleMonths($lease->payment_cycle);
-
-        // جدول يدوي
-        if ($this->lease_schedule_mode === 'manual') {
-            foreach ($this->lease_manual_schedules as $i => $row) {
-                PropertyLeaseSchedule::create([
-                    'property_lease_id' => $lease->id,
-                    'installment_no'    => $i + 1,
-                    'due_date'          => $row['due_date'],
-                    'amount'            => round((float) $row['amount'], 2),
-                    'paid_amount'       => 0,
-                    'remaining_amount'  => round((float) $row['amount'], 2),
-                    'status'            => 'pending',
-                ]);
-            }
-            return;
-        }
-
-        $periods = $lease->periods()->orderBy('period_no')->get();
-
-        // معامل الضريبة — يُطبَّق على الأقساط التلقائية لتتوافق مع الجدول اليدوي
-        $vatMultiplier = 1 + ((float) ($lease->vat_rate ?? 0) / 100);
-
-        if ($periods->isNotEmpty()) {
-            // توليد جدول بالفترات المتصاعدة (المبالغ شاملة الضريبة)
-            $installmentNo   = 1;
-            $periodStartDate = Carbon::parse($lease->start_date);
-
-            foreach ($periods as $period) {
-                $durationMonths     = (int) $period->duration_months;
-                $annualAmount       = (float) $period->annual_amount;
-                // الضريبة تُضاف على مستوى الفترة
-                $periodTotal        = round($annualAmount * ($durationMonths / 12) * $vatMultiplier, 2);
-                $periodInstallments = max(1, (int) floor($durationMonths / $monthStep));
-                $baseAmount         = round($periodTotal / $periodInstallments, 2);
-
-                for ($i = 1; $i <= $periodInstallments; $i++) {
-                    $amount = $i === $periodInstallments
-                        ? round($periodTotal - ($baseAmount * ($periodInstallments - 1)), 2)
-                        : $baseAmount;
-
-                    PropertyLeaseSchedule::create([
-                        'property_lease_id' => $lease->id,
-                        'installment_no'    => $installmentNo++,
-                        'due_date'          => $periodStartDate->copy()->addMonthsNoOverflow(($i - 1) * $monthStep)->toDateString(),
-                        'amount'            => $amount,
-                        'paid_amount'       => 0,
-                        'remaining_amount'  => $amount,
-                        'status'            => 'pending',
-                    ]);
-                }
-
-                $periodStartDate->addMonthsNoOverflow($durationMonths);
-            }
-
-            $lease->update(['installments_count' => $installmentNo - 1]);
-        } else {
-            // بدون تصاعد — يستخدم total_with_vat ليتوافق مع الجدول اليدوي
-            $totalAmount  = round((float) ($lease->total_with_vat ?: $lease->total_amount), 2);
-            $installments = $this->calculateLeaseInstallmentsCount($lease->start_date, $lease->end_date, $lease->payment_cycle);
-            $baseAmount   = round($totalAmount / $installments, 2);
-            $startDate    = Carbon::parse($lease->start_date);
-
-            $lease->update(['installments_count' => $installments]);
-
-            for ($i = 1; $i <= $installments; $i++) {
-                $amount = $i === $installments
-                    ? round($totalAmount - ($baseAmount * ($installments - 1)), 2)
-                    : $baseAmount;
-
-                PropertyLeaseSchedule::create([
-                    'property_lease_id' => $lease->id,
-                    'installment_no'    => $i,
-                    'due_date'          => $startDate->copy()->addMonthsNoOverflow(($i - 1) * $monthStep)->toDateString(),
-                    'amount'            => $amount,
-                    'paid_amount'       => 0,
-                    'remaining_amount'  => $amount,
-                    'status'            => 'pending',
-                ]);
-            }
-        }
+        $this->lease_schedule_mode === 'manual'
+            ? $generator->generateManual($lease, $this->lease_manual_schedules)
+            : $generator->generateAuto($lease);
     }
 
     protected function calculateLeaseInstallmentsCount(string|\DateTimeInterface $startDate, string|\DateTimeInterface $endDate, string $cycle): int

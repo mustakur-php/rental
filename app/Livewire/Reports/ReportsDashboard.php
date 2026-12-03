@@ -61,11 +61,20 @@ class ReportsDashboard extends Component
     {
         [$headings, $rows, $filename, $title] = $this->buildExportData();
 
+        // mPDF يكتب ملفات مؤقتة داخل vendor/ افتراضياً، و composer install يعيد
+        // إنشاء المجلد بملكية مستخدم النشر فيفقد php-fpm حق الكتابة — أي أن كل
+        // ترقية تكسر تصدير PDF بصمت. نُخرجه إلى storage حيث الملكية مضبوطة.
+        $tempDir = storage_path('app/mpdf');
+        if (! is_dir($tempDir)) {
+            mkdir($tempDir, 0775, true);
+        }
+
         $mpdf = new Mpdf([
             'mode'         => 'utf-8',
             'format'       => 'A4-L',
             'direction'    => 'rtl',
             'default_font' => 'cairo',
+            'tempDir'      => $tempDir,
             'fontDir'      => [storage_path('fonts/')],
             'fontdata'     => [
                 'cairo' => [

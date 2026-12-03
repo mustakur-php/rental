@@ -7,6 +7,7 @@ use App\Domains\Property\Models\Property;
 use App\Domains\Property\Models\PropertyLease;
 use App\Domains\Property\Models\PropertyLeasePeriod;
 use App\Domains\Property\Models\PropertyLeaseSchedule;
+use App\Domains\Property\Services\LeaseCalculator;
 use App\Traits\HasPermissionGuard;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -381,18 +382,11 @@ class PropertyIndex extends Component
 
     private function recomputeLeasePeriodAmounts(): void
     {
-        if (! $this->has_lease_escalation) return;
-        $base = (float) ($this->form['lease_annual_rent'] ?? 0);
-        foreach ($this->lease_periods as $i => &$period) {
-            if ($i === 0) {
-                $period['annual_amount'] = $base;
-            } else {
-                $prev  = $this->lease_periods[$i - 1];
-                $pct   = (float) ($period['increase_pct'] ?? 0);
-                $period['annual_amount'] = round((float) $prev['annual_amount'] * (1 + $pct / 100), 2);
-            }
+        if (! $this->has_lease_escalation) {
+            return;
         }
-        unset($period);
+
+        $this->lease_periods = $this->leaseCalculator()->escalatedPeriods();
     }
 
     private function savePropertyLeasePeriods(PropertyLease $lease): void
@@ -547,24 +541,12 @@ class PropertyIndex extends Component
 
     protected function calculateLeaseInstallmentsCount(string|\DateTimeInterface $startDate, string|\DateTimeInterface $endDate, string $cycle): int
     {
-        $start     = Carbon::parse($startDate)->startOfDay();
-        $end       = Carbon::parse($endDate)->startOfDay();
-        $monthStep = $this->leaseCycleMonths($cycle);
-
-        $totalMonths = (int) $start->diffInMonths($end->copy()->addDay());
-        return max(1, (int) ceil($totalMonths / $monthStep));
+        return LeaseCalculator::installmentsBetween($startDate, $endDate, $cycle);
     }
 
     protected function leaseCycleMonths(string $cycle): int
     {
-        return match ($cycle) {
-            'monthly' => 1,
-            'two_months', 'bimonthly' => 2,
-            'quarterly' => 3,
-            'semi_annually', 'semi_annual' => 6,
-            'annually', 'annual' => 12,
-            default => 1,
-        };
+        return LeaseCalculator::cycleMonths($cycle);
     }
 
     protected function rules(?int $ignoreId = null): array
@@ -596,82 +578,61 @@ class PropertyIndex extends Component
         ];
     }
 
-    // ─── حسابات عقد المالك (private — تُستدعى من render وcreateLeaseForProperty) ──
+    // ─── حسابات عقد المالك ───────────────────────────
+    // الحساب نفسه في App\Domains\Property\Services\LeaseCalculator،
+    // نقيّاً بلا قاعدة بيانات ولا حالة واجهة. ما تبقّى هنا مجرّد جسر
+    // بين نموذج الواجهة والحاسبة.
+
+    private function leaseCalculator(): LeaseCalculator
+    {
+        return LeaseCalculator::fromForm(
+            $this->form ?? [],
+            $this->has_lease_escalation,
+            $this->lease_periods
+        );
+    }
+
     private function calcLeaseDurationMonths(): int
     {
-        $form  = isset($this->form) ? $this->form : [];
-        $start = $form['lease_start_date'] ?? '';
-        $end   = $form['lease_end_date']   ?? '';
-        if (! $start || ! $end) return 0;
-        $s = Carbon::parse($start)->startOfDay();
-        $e = Carbon::parse($end)->startOfDay();
-        if ($e->lte($s)) return 0;
-        return (int) $s->diffInMonths($e->copy()->addDay());
+        return $this->leaseCalculator()->durationMonths();
     }
 
     private function calcLeaseTotalAmount(): float
     {
-        if ($this->has_lease_escalation && ! empty($this->lease_periods)) {
-            $total = 0.0;
-            foreach ($this->lease_periods as $p) {
-                $total += (float) ($p['annual_amount'] ?? 0) * ((int) ($p['duration_months'] ?? 0) / 12);
-            }
-            return round($total, 2);
-        }
-        $form       = isset($this->form) ? $this->form : [];
-        $annualRent = (float) ($form['lease_annual_rent'] ?? 0);
-        $months     = $this->calcLeaseDurationMonths();
-        if (! $annualRent || ! $months) return 0.0;
-        return round($annualRent * ($months / 12), 2);
+        return $this->leaseCalculator()->totalAmount();
     }
 
     private function calcLeaseInstallmentsCount(): int
     {
-        $form = isset($this->form) ? $this->form : [];
-        $step = $this->leaseCycleMonths($form['lease_payment_cycle'] ?? 'monthly');
-
-        if ($this->has_lease_escalation && ! empty($this->lease_periods)) {
-            $count = 0;
-            foreach ($this->lease_periods as $p) {
-                $months  = (int) ($p['duration_months'] ?? 0);
-                $count  += max(1, (int) ceil($months / $step));
-            }
-            return $count;
-        }
-
-        $months = $this->calcLeaseDurationMonths();
-        if (! $months) return 0;
-        return max(1, (int) ceil($months / $step));
+        return $this->leaseCalculator()->installmentsCount();
     }
 
     private function calcLeaseInstallmentAmount(): float
     {
-        // يستخدم الإجمالي شامل الضريبة ليطابق القسط الفعلي المولَّد
-        $total = $this->calcLeaseTotalWithVat() ?: $this->calcLeaseTotalAmount();
-        $count = $this->calcLeaseInstallmentsCount();
-        if (! $count || ! $total) return 0.0;
-        return round($total / $count, 2);
+        return $this->leaseCalculator()->installmentAmount();
     }
 
     private function calcLeaseVatAmount(): float
     {
-        $vatRate = (float) ($this->form['lease_vat_rate'] ?? 0);
-        return round($this->calcLeaseTotalAmount() * $vatRate / 100, 2);
+        return $this->leaseCalculator()->vatAmount();
     }
 
     private function calcLeaseTotalWithVat(): float
     {
-        return round($this->calcLeaseTotalAmount() + $this->calcLeaseVatAmount(), 2);
+        return $this->leaseCalculator()->totalWithVat();
     }
 
-    // إعادة حساب الإيجار السنوي من إجمالي مخزون (عند التعديل)
     protected function backCalculateAnnualRent(?PropertyLease $lease): float
     {
-        if (! $lease || ! $lease->total_amount) return 0.0;
-        $months = (int) Carbon::parse($lease->start_date)
-            ->diffInMonths(Carbon::parse($lease->end_date)->addDay());
-        if (! $months) return (float) $lease->total_amount;
-        return round((float)$lease->total_amount * 12 / $months, 2);
+        if (! $lease || ! $lease->total_amount) {
+            return 0.0;
+        }
+
+        return LeaseCalculator::annualRentFromTotal(
+            (float) $lease->total_amount,
+            $lease->start_date,
+            $lease->end_date
+        );
     }
 
     protected function nextCode(): string

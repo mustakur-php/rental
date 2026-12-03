@@ -109,7 +109,7 @@
                                 </button>
                                 @can('payments.create')
                                 @if($canPay)
-                                    <button wire:click="openPaymentFor({{ $schedule->id }})"
+                                    <button wire:click="openPaymentModal({{ $schedule->id }})"
                                         class="erp-btn-primary erp-btn-sm">
                                         تسجيل دفعة
                                     </button>

@@ -3,6 +3,7 @@
 namespace App\Livewire\Payments;
 
 use App\Traits\HasPermissionGuard;
+use App\Traits\ManagesScheduleModals;
 use Livewire\Component;
 use Livewire\WithPagination;
 use App\Domains\Property\Models\Property;
@@ -12,31 +13,20 @@ use Illuminate\Validation\ValidationException;
 
 class LeaseSchedulesIndex extends Component
 {
-    use WithPagination, HasPermissionGuard;
+    use WithPagination, HasPermissionGuard, ManagesScheduleModals;
 
     public string $search   = '';
     public string $status   = '';
     public string $property = '';
 
-    public bool $showPaymentModal = false;
-    public ?int  $payingScheduleId = null;
-
-    // ملاحظات الدفعة
-    public bool   $showNoteModal  = false;
-    public ?int   $noteScheduleId = null;
-    public string $noteText       = '';
-
-    public array $paymentForm = [
-        'amount'           => '',
-        'payment_method'   => 'bank_transfer',
-        'paid_at'          => '',
-        'reference_number' => '',
-        'notes'            => '',
-    ];
+    protected function scheduleModel(): string
+    {
+        return PropertyLeaseSchedule::class;
+    }
 
     public function mount(): void
     {
-        $this->paymentForm['paid_at'] = now()->toDateString();
+        $this->initPaymentForm();
 
         // لا تُحدَّث حالات التأخير هنا: عرض صفحة يجب ألا يُعدّل بيانات مالية.
         // notifications:sync يتكفّل بذلك كل ساعة، و<x-sync-stale-warning> يحذّر إن توقف.
@@ -46,36 +36,15 @@ class LeaseSchedulesIndex extends Component
     public function updatingStatus(): void   { $this->resetPage(); }
     public function updatingProperty(): void { $this->resetPage(); }
 
-    public function openPaymentModal(int $scheduleId): void
-    {
-        $schedule = PropertyLeaseSchedule::findOrFail($scheduleId);
-        $this->resetValidation();
-        $this->payingScheduleId = $schedule->id;
-        $this->paymentForm = [
-            'amount'           => $schedule->remaining_amount,
-            'payment_method'   => 'bank_transfer',
-            'paid_at'          => now()->toDateString(),
-            'reference_number' => '',
-            'notes'            => '',
-        ];
-        $this->showPaymentModal = true;
-    }
-
+    /**
+     * أقساط الملاك لا تمرّ بـ RegisterPaymentAction: لا جدول مدفوعات
+     * منفصل لها، فالمنطق المالي هنا داخل المعاملة مباشرةً.
+     */
     public function registerPayment(): void
     {
         if (! $this->requirePermission('payments.create')) return;
-        $this->validate([
-            'paymentForm.amount'            => ['required', 'numeric', 'min:0.01'],
-            'paymentForm.payment_method'    => ['required', 'string'],
-            'paymentForm.paid_at'           => ['required', 'date'],
-            'paymentForm.reference_number'  => ['required', 'string', 'max:100'],
-        ], [
-            'paymentForm.amount.required'           => 'المبلغ إلزامي',
-            'paymentForm.amount.min'                => 'المبلغ يجب أن يكون أكبر من صفر',
-            'paymentForm.paid_at.required'          => 'تاريخ الدفع إلزامي',
-            'paymentForm.reference_number.required' => 'رقم المرجع / الحوالة إلزامي',
-            'paymentForm.reference_number.max'      => 'رقم المرجع يجب ألا يتجاوز 100 حرف',
-        ]);
+
+        $this->validatePaymentForm();
 
         DB::transaction(function () {
             $schedule = PropertyLeaseSchedule::lockForUpdate()->findOrFail($this->payingScheduleId);
@@ -105,23 +74,6 @@ class LeaseSchedulesIndex extends Component
 
         $this->showPaymentModal = false;
         $this->dispatch('notify', message: 'تم تسجيل الدفعة بنجاح');
-    }
-
-    public function openNoteModal(int $scheduleId): void
-    {
-        $schedule = PropertyLeaseSchedule::findOrFail($scheduleId);
-        $this->noteScheduleId = $schedule->id;
-        $this->noteText       = $schedule->notes ?? '';
-        $this->showNoteModal  = true;
-    }
-
-    public function saveNote(): void
-    {
-        PropertyLeaseSchedule::findOrFail($this->noteScheduleId)
-            ->update(['notes' => trim($this->noteText) ?: null]);
-
-        $this->showNoteModal = false;
-        $this->dispatch('notify', message: 'تم حفظ الملاحظة');
     }
 
     public function render()

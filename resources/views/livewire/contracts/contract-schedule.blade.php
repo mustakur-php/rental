@@ -130,29 +130,7 @@
     </div>
 
     {{-- مودال الملاحظات --}}
-    @if($showNoteModal)
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
-         wire:click.self="$set('showNoteModal', false)">
-        <div class="w-full max-w-md rounded-3xl bg-white shadow-2xl">
-            <div class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-                <h3 class="font-bold text-slate-900">📝 ملاحظات الدفعة</h3>
-                <button wire:click="$set('showNoteModal', false)" class="text-slate-400 hover:text-slate-600">✕</button>
-            </div>
-            <div class="px-6 py-5">
-                <textarea wire:model="noteText" rows="5"
-                    class="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-100"
-                    placeholder="اكتب ملاحظاتك هنا... (متابعة العميل، تواصل، وعود دفع، إلخ)"></textarea>
-            </div>
-            <div class="flex justify-end gap-3 border-t border-slate-100 px-6 py-4">
-                <button wire:click="$set('showNoteModal', false)" class="erp-btn-soft">إلغاء</button>
-                <button wire:click="saveNote" wire:loading.attr="disabled" wire:target="saveNote"
-                        class="rounded-2xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-amber-600 disabled:opacity-60">
-                    حفظ الملاحظة
-                </button>
-            </div>
-        </div>
-    </div>
-    @endif
+    <x-rental.note-modal :show="$showNoteModal" subject="العميل" />
 
     {{-- مودال الدفع --}}
     @if($showPaymentModal)

@@ -171,6 +171,15 @@ class ScheduleModalsTest extends TestCase
             'زر حفظ الملاحظة مفقود أو تغيّر اسمه'
         );
 
+        // النصّ الإرشادي يأتي من خاصية المكوّن المشترك. اسم خاصية خاطئ
+        // يسقط للقيمة الافتراضية بصمت، فيُخاطب المالك بصفة «العميل».
+        $expected = $component === LeaseSchedulesIndex::class ? 'المالك' : 'العميل';
+        $this->assertStringContainsString(
+            "متابعة {$expected}",
+            $modalHtml,
+            'النصّ الإرشادي لا يطابق نوع الجدول — خاصية subject لم تُمرَّر'
+        );
+
         foreach (['openNoteModal', 'openPaymentModal', 'saveNote'] as $method) {
             $this->assertTrue(
                 method_exists($component, $method),

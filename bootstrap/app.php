@@ -3,6 +3,8 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -17,5 +19,20 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // طلبات Livewire تُعرض استجابتها داخل مودال خطأ في الواجهة. بلا
+        // هذا يرى المستخدم صفحة 429 الافتراضية بالإنجليزية محشورةً في
+        // المودال؛ معها يرى سبباً مفهوماً وما يفعله.
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if (! $request->hasHeader('X-Livewire')) {
+                return null;
+            }
+
+            $seconds = $e->getHeaders()['Retry-After'] ?? 60;
+
+            return response(
+                "طلبات كثيرة في وقت قصير. انتظر {$seconds} ثانية ثم أعد المحاولة.",
+                429,
+                $e->getHeaders()
+            );
+        });
     })->create();

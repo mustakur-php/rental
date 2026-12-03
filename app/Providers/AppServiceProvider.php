@@ -3,6 +3,10 @@
 namespace App\Providers;
 
 use App\Domains\Map\Livewire\PropertyMapBoard;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 
@@ -17,5 +21,42 @@ class AppServiceProvider extends ServiceProvider
     {
         // تسجيل مكوّنات Livewire الموجودة خارج App\Livewire
         Livewire::component('property-map-board', PropertyMapBoard::class);
+
+        $this->throttleLivewireEndpoint();
+    }
+
+    /**
+     * كل تفاعل في النظام يمرّ عبر POST /livewire/update، وكان بلا أي حدّ.
+     * الخادم يشغّل php-fpm بـ pm.max_children = 5، فجلسة واحدة تضرب
+     * النقطة بالتوازي تكفي لاستهلاك العمّال الخمسة وإسقاط الموقع عن
+     * بقية المستخدمين — بحساب مستخدم مُصرَّح له، بلا ثغرة ولا اختراق.
+     *
+     * اخترتُ الحدود من قياس لا من تقدير: في الواجهة 56 ارتباط
+     * wire:model.live بلا debounce، وافتراضي Livewire للنص 150ms، فأقصى
+     * دقيقة مشروعة متطرفة (كتابة متصلة + فلاتر + مودالات) تقارب 150
+     * طلباً. 300 تُبقي ضعف الهامش وتحدّ المهاجم عند 5 طلبات/ثانية.
+     */
+    private function throttleLivewireEndpoint(): void
+    {
+        RateLimiter::for('livewire', function (Request $request) {
+            // المستخدم المُصرَّح له يُحدّ بمعرّفه لا بعنوانه: مكتب كامل
+            // خلف NAT واحد كان سيتشارك حدّاً واحداً لو حددنا بالـ IP.
+            if ($user = $request->user()) {
+                return Limit::perMinute(300)->by('livewire-user:'.$user->id);
+            }
+
+            // الزائر لا يصل النقطة إلا من صفحة الدخول، وحاجته قليلة
+            return Limit::perMinute(60)->by('livewire-ip:'.$request->ip());
+        });
+
+        // المسار يأتي من Livewire ولا يُكتب بيدنا: الإصدار 4 يولّد نقطةً
+        // معتّمة (livewire-XXXXXXXX/update) وهي ما ينادي جافاسكربت. مسار
+        // مكتوب يدوياً يُسجَّل بنجاح ولا يناديه أحد، فيبدو الحدّ مطبّقاً
+        // وهو معطّل تماماً. setUpdateRoute يُلحق web و RequireLivewireHeaders
+        // بنفسه، فلا تفقد النقطة حماية CSRF ولا حارس الترويسات.
+        Livewire::setUpdateRoute(
+            fn ($handle, $path) => Route::post($path, $handle)
+                ->middleware('throttle:livewire')
+        );
     }
 }

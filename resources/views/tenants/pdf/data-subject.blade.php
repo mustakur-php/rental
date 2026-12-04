@@ -22,7 +22,6 @@
 @php
     $contractLabels = ['active' => 'نشط', 'ended' => 'منتهي', 'early_ended' => 'منتهي مبكراً', 'cancelled' => 'ملغي', 'renewed' => 'مجدد', 'draft' => 'مسودة'];
     $paymentLabels  = ['registered' => 'مسجلة', 'reversed' => 'مصححة', 'reversal' => 'قيد تصحيح'];
-    $methodLabels   = ['bank_transfer' => 'حوالة بنكية', 'cash' => 'نقدا', 'cheque' => 'شيك', 'other' => 'اخرى'];
 @endphp
 
     <h1>نسخة بيانات صاحب البيانات</h1>
@@ -96,7 +95,8 @@
                         <td>{{ $payment->code }}</td>
                         <td>{{ $payment->payment_date?->format('Y/m/d') }}</td>
                         <td>{{ number_format((float) $payment->amount, 2) }}</td>
-                        <td>{{ $methodLabels[$payment->method] ?? $payment->method }}</td>
+                        {{-- التشكيل يُنقَّى في ArabicPdf، فالتسمية الواحدة تخدم الشاشة والوثيقة --}}
+                        <td>{{ \App\Enums\PaymentMethod::describe($payment->method) }}</td>
                         <td>{{ $paymentLabels[$payment->status->value] ?? '—' }}</td>
                     </tr>
                 @endforeach

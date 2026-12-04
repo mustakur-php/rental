@@ -4,6 +4,7 @@ namespace App\Domains\Payment\Actions;
 
 use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Models\PaymentSchedule;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentScheduleStatus;
 use App\Enums\PaymentStatus;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,15 @@ class RegisterPaymentAction
                 ->findOrFail($data['payment_schedule_id']);
 
             $amount = (float) $data['amount'];
+
+            // الحصر هنا لا في الواجهة وحدها (FIN-09): الفعل هو الحدّ الذي
+            // تمرّ به كل كتابة — الشاشة اليوم، والـ API غداً. وقاعدة تحقّقٍ
+            // في كومبوننت لا تحمي مساراً لا يمرّ به.
+            if (! in_array($data['payment_method'] ?? null, PaymentMethod::values(), true)) {
+                throw ValidationException::withMessages([
+                    'payment_method' => 'طريقة الدفع غير معتمدة.',
+                ]);
+            }
 
             if ($amount <= 0) {
                 throw ValidationException::withMessages([

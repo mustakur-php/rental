@@ -227,6 +227,44 @@ class ScheduleModalsTest extends TestCase
     }
 
     #[DataProvider('components')]
+    public function test_an_unapproved_payment_method_is_rejected(string $component, string $seeder): void
+    {
+        // المعتمد اثنان: حوالة بنكية ونقداً (FIN-09). والفحص يلزم هنا لا في
+        // الفعل المالي وحده: جدول الملاك يكتب القسط مباشرةً بلا فعلٍ يمرّ
+        // به، فقاعدة التحقّق في التريت هي حارسه الوحيد — وقد أثبتت الطفرة
+        // ذلك: إرجاعُ القاعدة إلى 'string' لم يُسقط اختباراً واحداً.
+        $this->loginAsSuperAdmin();
+        $schedule = $this->{$seeder}();
+
+        $this->mountFor($component, $schedule)
+            ->call($this->openPaymentMethod($component), $schedule->id)
+            ->set('paymentForm.payment_method', 'cheque')
+            ->set('paymentForm.reference_number', 'REF-1')
+            ->call('registerPayment')
+            ->assertHasErrors('paymentForm.payment_method');
+
+        $this->assertEquals(0, (float) $schedule->fresh()->paid_amount, 'كُتبت دفعة بطريقة غير معتمدة');
+    }
+
+    #[DataProvider('components')]
+    public function test_an_approved_payment_method_passes_the_same_path(string $component, string $seeder): void
+    {
+        // الطرف الآخر من الحصر: لو منع الحارس المعتمد أيضاً لتعطّل التحصيل
+        // كلّه، وهو خطأٌ أسوأ من الذي يُصلحه.
+        $this->loginAsSuperAdmin();
+        $schedule = $this->{$seeder}();
+
+        $this->mountFor($component, $schedule)
+            ->call($this->openPaymentMethod($component), $schedule->id)
+            ->set('paymentForm.payment_method', 'cash')
+            ->set('paymentForm.reference_number', 'REF-2')
+            ->call('registerPayment')
+            ->assertHasNoErrors();
+
+        $this->assertGreaterThan(0, (float) $schedule->fresh()->paid_amount);
+    }
+
+    #[DataProvider('components')]
     public function test_a_zero_amount_is_rejected(string $component, string $seeder): void
     {
         $this->loginAsSuperAdmin();

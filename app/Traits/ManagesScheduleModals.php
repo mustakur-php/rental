@@ -3,6 +3,8 @@
 namespace App\Traits;
 
 use App\Domains\Payment\Actions\RegisterPaymentAction;
+use App\Enums\PaymentMethod;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -34,7 +36,7 @@ trait ManagesScheduleModals
 
     public array $paymentForm = [
         'amount'           => '',
-        'payment_method'   => 'bank_transfer',
+        'payment_method'   => PaymentMethod::BankTransfer->value,
         'paid_at'          => '',
         'reference_number' => '',
         'notes'            => '',
@@ -63,7 +65,7 @@ trait ManagesScheduleModals
         $this->payingScheduleId = $schedule->id;
         $this->paymentForm = [
             'amount'           => $schedule->remaining_amount,
-            'payment_method'   => 'bank_transfer',
+            'payment_method'   => PaymentMethod::BankTransfer->value,
             'paid_at'          => now()->toDateString(),
             'reference_number' => '',
             'notes'            => '',
@@ -76,7 +78,10 @@ trait ManagesScheduleModals
     {
         $this->validate([
             'paymentForm.amount'           => ['required', 'numeric', 'min:0.01'],
-            'paymentForm.payment_method'   => ['required', 'string'],
+            // كانت 'string' فحسب، فأي نصّ يُقبل (FIN-09). والحصر في التريت
+            // يغطي الجداول الثلاثة — ومنها جدول الملاك الذي يكتب مباشرةً
+            // بلا فعلٍ مالي يحرسه.
+            'paymentForm.payment_method'   => ['required', Rule::in(PaymentMethod::values())],
             'paymentForm.paid_at'          => ['required', 'date'],
             'paymentForm.reference_number' => ['required', 'string', 'max:100'],
         ], [

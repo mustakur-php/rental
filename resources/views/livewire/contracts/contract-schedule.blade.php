@@ -66,7 +66,6 @@
                     $statusLabels  = ['pending' => 'معلق', 'near_due' => 'قرب الاستحقاق', 'due' => 'مستحق', 'partial' => 'جزئي', 'paid' => 'مدفوع', 'overdue' => 'متأخر', 'cancelled' => 'ملغي'];
                     $statusClasses = ['pending' => 'bg-slate-100 text-slate-600', 'near_due' => 'bg-amber-50 text-amber-700', 'due' => 'bg-sky-50 text-sky-700', 'partial' => 'bg-purple-50 text-purple-700', 'paid' => 'bg-emerald-50 text-emerald-700', 'overdue' => 'bg-rose-50 text-rose-700', 'cancelled' => 'bg-slate-100 text-slate-400'];
                     $canPay = !in_array($statusVal, ['paid', 'cancelled']) && $schedule->remaining_amount > 0;
-                    $methodLabels = ['bank_transfer' => 'تحويل بنكي', 'cash' => 'نقداً', 'cheque' => 'شيك', 'other' => 'أخرى'];
                 @endphp
                     <tr class="hover:bg-slate-50 transition {{ $statusVal === 'overdue' ? 'bg-rose-50/30' : '' }}">
                         <td class="px-5 py-4 text-slate-500">{{ $schedule->installment_no }}</td>
@@ -137,7 +136,7 @@
                             ])>
                             {{ number_format($payment->amount, 0) }} ر.س
                         </td>
-                        <td class="px-5 py-2 text-slate-500">{{ $methodLabels[$payment->method] ?? $payment->method }}</td>
+                        <td class="px-5 py-2 text-slate-500">{{ \App\Enums\PaymentMethod::describe($payment->method) }}</td>
                         <td class="px-5 py-2 text-slate-400">{{ $payment->reference_number ?: '—' }}</td>
                         <td class="px-5 py-2 text-slate-400">
                             @if($isReversal)
@@ -233,10 +232,11 @@
                 <div>
                     <label class="erp-label">طريقة الدفع *</label>
                     <select wire:model="paymentForm.payment_method" class="erp-select">
-                        <option value="bank_transfer">تحويل بنكي</option>
-                        <option value="cash">نقداً</option>
-                        <option value="cheque">شيك</option>
-                        <option value="other">أخرى</option>
+                        {{-- المفردة من مصدرٍ واحد (FIN-09): ثلاث قوائم مكتوبة
+                             بالأيدي كانت تتباعد في القيم وفي الأسماء معاً. --}}
+                        @foreach(\App\Enums\PaymentMethod::options() as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>

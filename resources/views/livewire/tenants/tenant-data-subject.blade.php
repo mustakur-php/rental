@@ -2,7 +2,6 @@
     @php
         $contractLabels = ['active' => 'نشط', 'ended' => 'منتهي', 'early_ended' => 'منتهي مبكراً', 'cancelled' => 'ملغي', 'renewed' => 'مجدد', 'draft' => 'مسودة'];
         $paymentLabels  = ['registered' => 'مسجَّلة', 'reversed' => 'مُصحَّحة', 'reversal' => 'قيد تصحيح'];
-        $methodLabels   = ['bank_transfer' => 'حوالة بنكية', 'cash' => 'نقداً', 'cheque' => 'شيك', 'other' => 'أخرى'];
     @endphp
 
     <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -128,7 +127,7 @@
                         <td class="px-5 py-3 font-mono text-xs text-slate-600">{{ $payment->code }}</td>
                         <td class="px-5 py-3 text-slate-600">{{ $payment->payment_date?->format('Y/m/d') }}</td>
                         <td class="px-5 py-3 font-mono text-slate-800">{{ number_format((float) $payment->amount, 2) }}</td>
-                        <td class="px-5 py-3 text-slate-600">{{ $methodLabels[$payment->method] ?? $payment->method }}</td>
+                        <td class="px-5 py-3 text-slate-600">{{ \App\Enums\PaymentMethod::describe($payment->method) }}</td>
                         <td class="px-5 py-3 text-slate-600">{{ $paymentLabels[$payment->status->value] ?? '—' }}</td>
                     </tr>
                 @empty

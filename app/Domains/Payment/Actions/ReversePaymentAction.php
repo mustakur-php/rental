@@ -78,6 +78,10 @@ class ReversePaymentAction
                 // سالب: القيد المعاكس مبلغٌ مضادّ لا علامةٌ على صفّ
                 'amount'              => -(float) $payment->amount,
                 'payment_date'        => now()->toDateString(),
+                // يُنسَخ كما هو ولا يمرّ على حصر PaymentMethod (FIN-09)، وهذا
+                // متعمَّد: القيد المعاكس يصف دفعةً وقعت فعلاً. فلو أُجبر على
+                // طريقةٍ معتمدة لصار تصحيحُ شيكٍ قديم ظاهراً حوالةً بنكية —
+                // أي تزييفٌ للواقعة التي يُصحّحها.
                 'method'              => $payment->method,
                 'reference_number'    => $payment->reference_number,
                 'notes'               => 'قيد تصحيح للدفعة '.$payment->code,

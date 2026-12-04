@@ -155,10 +155,9 @@
                 <div>
                     <label class="erp-label">طريقة الدفع</label>
                     <select wire:model="paymentForm.payment_method" class="erp-select">
-                        <option value="bank_transfer">تحويل بنكي</option>
-                        <option value="cash">نقداً</option>
-                        <option value="cheque">شيك</option>
-                        <option value="online">دفع إلكتروني</option>
+                        @foreach(\App\Enums\PaymentMethod::options() as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>

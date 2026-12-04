@@ -22,7 +22,10 @@ return new class extends Migration
             $table->decimal('amount', 15, 2);
             $table->date('payment_date')->index();
 
-            $table->string('method', 50)->index(); // bank_transfer, cash, cheque, other
+            // المفردة المعتمدة في App\Enums\PaymentMethod (FIN-09). العمود
+            // يبقى نصّاً لا enum: الصفوف القديمة تحمل cheque و online و
+            // other، وحصرها في قاعدة البيانات يجعل قراءتها تفشل.
+            $table->string('method', 50)->index();
             $table->string('reference_number')->nullable()->index();
             $table->text('notes')->nullable();
 

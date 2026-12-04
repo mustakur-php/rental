@@ -13,6 +13,7 @@ use App\Domains\Unit\Models\Unit;
 use App\Livewire\Contracts\CreateContractWizard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -141,6 +142,84 @@ class CreateContractWorkflowScenarioTest extends TestCase
         $this->assertEquals(4, $contract->paymentSchedules()->count());
         $this->assertNotNull($contract->contract_file_path);
         Storage::disk('public')->assertExists($contract->contract_file_path);
+    }
+
+    public function test_the_action_itself_persists_the_ejar_number_and_file_path(): void
+    {
+        // الحقلان كانا يُكتبان من الكومبوننت بعد انتهاء الـ Action، أي
+        // خارج معاملته. فالـ Action لم يكن يعرفهما، ومن ثمّ لم يكن
+        // لعقد المستأجر تمثيل كامل مستقلّ عن الشاشة التي أدخلته — وأي
+        // مُنادٍ آخر (نقطة API مثلاً) كان عليه تذكّر الكتابة الثانية.
+        [$unit, $tenant] = $this->createScenario();
+
+        $contract = app(CreateContractAction::class)->execute(new ContractData(
+            tenantId:         $tenant->id,
+            unitId:           $unit->id,
+            startDate:        '2026-01-01',
+            endDate:          '2026-12-31',
+            billingCycle:     'annually',
+            totalAmount:      120000,
+            vatRate:          15,
+            ejarNumber:       'EJAR-ACTION',
+            contractFilePath: 'contracts/action.pdf',
+        ));
+
+        $this->assertDatabaseHas('contracts', [
+            'id'                 => $contract->id,
+            'ejar_number'        => 'EJAR-ACTION',
+            'contract_file_path' => 'contracts/action.pdf',
+        ]);
+    }
+
+    public function test_the_contract_is_written_once_so_the_ejar_number_cannot_be_lost(): void
+    {
+        // كان المسار: الـ Action يُنشئ العقد في معاملة ويُغلقها، ثم
+        // الكومبوننت يُنادي update() لكتابة رقم إيجار وملف العقد.
+        // انقطاعٌ في تلك الفجوة (انتهاء مهلة، إعادة تشغيل php-fpm)
+        // يترك عقداً نشطاً ووحدةً مؤجَّرة بلا رقم إيجار — ولا شاشة في
+        // النظام كله تعدّل هذا الحقل بعد الإنشاء، فالإصلاح يحتاج
+        // وصولاً مباشراً لقاعدة البيانات.
+        //
+        // الضمان المطلوب: لا كتابة ثانية على جدول contracts إطلاقاً.
+        // نُحصي عبارات UPDATE عليه — وجود واحدة يعني أن الفجوة عادت.
+        $this->loginAsSuperAdmin();
+        Storage::fake('public');
+        [$unit, $tenant] = $this->createScenario();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        Livewire::test(CreateContractWizard::class)
+            ->set('tenant_id', $tenant->id)
+            ->set('unit_id', $unit->id)
+            ->set('ejar_number', 'EJAR-ATOMIC')
+            ->set('start_date', '2026-01-01')
+            ->set('end_date', '2026-12-31')
+            ->set('billing_cycle', 'annually')
+            ->set('annual_rent', 120000)
+            ->set('vat_rate', 15)
+            ->set('contract_file', UploadedFile::fake()->create('c.pdf', 10, 'application/pdf'))
+            ->call('createContract')
+            ->assertHasNoErrors();
+
+        $updates = collect(DB::getQueryLog())
+            ->pluck('query')
+            ->filter(function (string $q): bool {
+                $normalised = strtolower(str_replace(['"', '`'], '', $q));
+
+                return str_starts_with(trim($normalised), 'update contracts ');
+            });
+
+        DB::disableQueryLog();
+
+        $this->assertCount(
+            0,
+            $updates,
+            'كُتب العقد ثم عُدِّل: '.$updates->implode(' | ')
+        );
+
+        $contract = Contract::where('ejar_number', 'EJAR-ATOMIC')->firstOrFail();
+        $this->assertNotNull($contract->contract_file_path);
     }
 
     public function test_wizard_advances_after_selecting_tenant_and_unit(): void

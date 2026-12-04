@@ -54,6 +54,12 @@ class CreateContractAction
                 'tenant_id' => $data->tenantId,
                 'unit_id' => $data->unitId,
                 'code' => $this->generateCode(),
+                // داخل المعاملة لا بعدها: رقم إيجار كان يُكتب بـ update()
+                // من الكومبوننت بعد إغلاقها، وانقطاعٌ في تلك الفجوة يترك
+                // عقداً نشطاً ووحدةً مؤجَّرة بلا رقم — ولا شاشة في النظام
+                // تعدّل هذا الحقل بعد الإنشاء.
+                'ejar_number' => $data->ejarNumber,
+                'contract_file_path' => $data->contractFilePath,
                 'start_date' => $data->startDate,
                 'end_date' => $data->endDate,
                 'total_contract_amount' => $data->totalAmount,

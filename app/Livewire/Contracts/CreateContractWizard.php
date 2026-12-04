@@ -296,24 +296,24 @@ class CreateContractWizard extends Component
         }
 
         $data = new ContractData(
-            tenantId:        $this->tenant_id,
-            unitId:          $this->unit_id,
-            startDate:       $this->start_date,
-            endDate:         $this->end_date,
-            billingCycle:    $this->billing_cycle,
-            totalAmount:     $this->calcTotalAmount(),
-            vatRate:         $this->vat_rate,
-            notes:           $this->notes,
-            periods:         $periodsForAction,
-            manualSchedules: $manualSchedulesForAction,
+            tenantId:         $this->tenant_id,
+            unitId:           $this->unit_id,
+            startDate:        $this->start_date,
+            endDate:          $this->end_date,
+            billingCycle:     $this->billing_cycle,
+            totalAmount:      $this->calcTotalAmount(),
+            vatRate:          $this->vat_rate,
+            notes:            $this->notes,
+            periods:          $periodsForAction,
+            manualSchedules:  $manualSchedulesForAction,
+            ejarNumber:       $this->ejar_number,
+            contractFilePath: $filePath,
         );
 
+        // كتابة واحدة: الحقلان كانا يُكتبان هنا بـ update() بعد أن
+        // يُغلق الـ Action معاملته، فكانت بين الكتابتين فجوة تترك عقداً
+        // نشطاً بلا رقم إيجار لو انقطع التنفيذ فيها.
         $contract = $action->execute($data);
-
-        $contract->update([
-            'ejar_number'        => $this->ejar_number,
-            'contract_file_path' => $filePath,
-        ]);
 
         session()->flash('success', 'تم إنشاء العقد وتوليد الاستحقاقات بنجاح.');
         $this->redirectRoute('contracts.schedule', $contract);

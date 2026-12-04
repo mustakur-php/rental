@@ -96,6 +96,12 @@
                                     أرشفة
                                 </button>
                                 @endcan
+                                {{-- حقوق صاحب البيانات (CMP-03) --}}
+                                @can('tenants.data_subject')
+                                <a href="{{ route('tenants.data-subject', $tenant) }}" class="erp-btn-soft text-xs">
+                                    بياناته
+                                </a>
+                                @endcan
                             </td>
                         </tr>
                     @endforeach

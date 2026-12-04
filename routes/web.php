@@ -9,6 +9,7 @@ use App\Livewire\Properties\PropertyIndex;
 use App\Livewire\Properties\PropertyShow;
 use App\Livewire\Units\GlobalUnitsIndex;
 use App\Livewire\Tenants\TenantIndex;
+use App\Livewire\Tenants\TenantDataSubject;
 use App\Livewire\Contracts\ContractIndex;
 use App\Livewire\Contracts\ContractSchedule;
 use App\Livewire\Contracts\CreateContractWizard;
@@ -52,6 +53,12 @@ Route::middleware('auth')->group(function () {
 
     // ── المستأجرون ────────────────────────────────────
     Route::get('/tenants', TenantIndex::class)->middleware('permission:tenants.view')->name('tenants.index');
+
+    // نسخة بيانات صاحب البيانات (CMP-03): صلاحية مستقلّة عن tenants.view،
+    // فهي شاشةٌ تُجمّع كل ما يُحفظ عن شخص في وثيقة واحدة تُسلَّم.
+    Route::get('/tenants/{tenant}/data', TenantDataSubject::class)
+        ->middleware('permission:tenants.data_subject')
+        ->name('tenants.data-subject');
 
     // ── العقود ────────────────────────────────────────
     Route::middleware('permission:contracts.view')->group(function () {

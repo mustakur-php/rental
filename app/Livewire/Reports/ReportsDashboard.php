@@ -2,9 +2,9 @@
 
 namespace App\Livewire\Reports;
 
+use App\Support\ArabicPdf;
 use Livewire\Component;
 use Maatwebsite\Excel\Facades\Excel;
-use Mpdf\Mpdf;
 use App\Domains\Report\DTOs\ReportFilters;
 use App\Domains\Report\Exports\ArrayReportExport;
 use App\Domains\Report\Services\IncomeReportService;
@@ -56,89 +56,27 @@ class ReportsDashboard extends Component
         );
     }
 
-    // ─── تصدير PDF بـ mPDF ──────────────────────────────────────────
+    // ─── تصدير PDF ──────────────────────────────────────────────────
     public function exportPdf()
     {
         [$headings, $rows, $filename, $title] = $this->buildExportData();
 
-        // mPDF يكتب ملفات مؤقتة داخل vendor/ افتراضياً، و composer install يعيد
-        // إنشاء المجلد بملكية مستخدم النشر فيفقد php-fpm حق الكتابة — أي أن كل
-        // ترقية تكسر تصدير PDF بصمت. نُخرجه إلى storage حيث الملكية مضبوطة.
-        $tempDir = storage_path('app/mpdf');
-        if (! is_dir($tempDir)) {
-            mkdir($tempDir, 0775, true);
-        }
-
-        $mpdf = new Mpdf([
-            'mode'         => 'utf-8',
-            'format'       => 'A4-L',
-            'direction'    => 'rtl',
-            'default_font' => 'cairo',
-            'tempDir'      => $tempDir,
-            'fontDir'      => [storage_path('fonts/')],
-            'fontdata'     => [
-                'cairo' => [
-                    'R' => 'Cairo-Regular.ttf',
-                    // 0xFF إلزامية لتشبيك الحروف العربية. قيست القيم من 0x00
-                    // إلى 0x7F على هذا الإصدار وهذا الخط فأنتجت كلها مخرجاً
-                    // متطابقاً بايتاً ببايت — أي حروفاً مفككة. مسار التشكيل لا
-                    // يعمل إلا بالقناع الكامل.
-                    //
-                    // والقناع الكامل يُفعّل أيضاً تموضع العلامات، فيصل mPDF إلى
-                    // مسار MarkGlyphSets غير المنفَّذ عنده ويرمي استثناءً. لذلك
-                    // يُنزَع التشكيل من النص قبل التصيير (stripArabicDiacritics)
-                    // بدل تعطيل السمات.
-                    'useOTL'     => 0xFF,
-                    'useKashida' => 75,
+        // التهيئة وتفصيلتاها الدقيقتان في App\Support\ArabicPdf
+        return ArabicPdf::download(
+            view('reports.pdf.tab-report', [
+                'headings' => $headings,
+                'rows'     => $rows,
+                'title'    => $title,
+                'filters'  => [
+                    'date_from'   => $this->dateFrom,
+                    'date_to'     => $this->dateTo,
+                    'property_id' => $this->propertyId,
+                    'unit_id'     => $this->unitId,
                 ],
-            ],
-            'margin_top'    => 15,
-            'margin_bottom' => 15,
-            'margin_left'   => 15,
-            'margin_right'  => 15,
-        ]);
-
-        $html = view('reports.pdf.tab-report', [
-            'headings' => $headings,
-            'rows'     => $rows,
-            'title'    => $title,
-            'filters'  => [
-                'date_from'   => $this->dateFrom,
-                'date_to'     => $this->dateTo,
-                'property_id' => $this->propertyId,
-                'unit_id'     => $this->unitId,
-            ],
-        ])->render();
-
-        $mpdf->WriteHTML($this->stripArabicDiacritics($html));
-
-        return response()->streamDownload(
-            fn () => print($mpdf->Output('', 'S')),
-            $filename . '.pdf',
-            ['Content-Type' => 'application/pdf']
+            ])->render(),
+            $filename,
+            'A4-L'
         );
-    }
-
-    /**
-     * يُزيل التشكيل العربي قبل تصيير الـ PDF.
-     *
-     * mPDF يحتاج القناع 0xFF لتشبيك الحروف، لكن القناع نفسه يُفعّل تموضع
-     * العلامات فيرمي استثناء MarkGlyphSets مع خط Cairo. فشدّة واحدة في كلمة
-     * "المحصّل" كانت تُسقط تصدير تبويبَي الصافي والوارد بالكامل.
-     *
-     * التشكيل زخرفي لا يحمل معنى في تقرير مالي، ونزعه يُبقي التشبيك سليماً
-     * ويزيل سبب الاستثناء — بدل أن يُعالَج العنوان وحده ويبقى أي اسم أو ملاحظة
-     * فيها تشكيل قنبلةً موقوتة.
-     *
-     * تُستهدف علامات التشكيل المركّبة وحدها، فلا تمسّ الحروف ولا وسوم HTML.
-     */
-    private function stripArabicDiacritics(string $html): string
-    {
-        return preg_replace(
-            '/[\x{0610}-\x{061A}\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06DC}\x{06DF}-\x{06E8}\x{06EA}-\x{06ED}]/u',
-            '',
-            $html
-        ) ?? $html;
     }
 
     // ─── بناء بيانات التصدير ────────────────────────────────────────

@@ -33,17 +33,24 @@ class RoleIndex extends Component
             'reports'     => 'التقارير',
             'users'       => 'المستخدمون',
             'roles'       => 'الأدوار',
-            'activity'    => 'سجل الحركات',
+            'activity'      => 'سجل الحركات',
+            'notifications' => 'التنبيهات',
+            'archive'       => 'الأرشيف',
         ];
 
+        // كل فعل هنا بالعربية: ما ليس فيه يُعرض باسمه الإنجليزي في
+        // واجهةٍ عربية بالكامل. يحرسه اختبار يسقط عند إضافة صلاحية
+        // بلا مسمّى — فقد مرّت anonymize و data_subject بلا ذلك.
         $actionLabels = [
-            'view'       => 'عرض',
-            'create'     => 'إنشاء',
-            'edit'       => 'تعديل',
-            'delete'     => 'حذف',
-            'archive'    => 'أرشفة',
-            'terminate'  => 'إنهاء',
-            'deactivate' => 'تعطيل',
+            'view'         => 'عرض',
+            'create'       => 'إنشاء',
+            'edit'         => 'تعديل',
+            'delete'       => 'حذف',
+            'archive'      => 'أرشفة',
+            'terminate'    => 'إنهاء',
+            'deactivate'   => 'تعطيل',
+            'anonymize'    => 'محو المعرّفات',
+            'data_subject' => 'نسخة بيانات صاحب البيانات',
         ];
 
         $grouped = [];

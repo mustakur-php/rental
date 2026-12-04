@@ -6,6 +6,7 @@ use App\Domains\Tenant\Models\Tenant;
 use App\Enums\ContractStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -48,6 +49,9 @@ class DataRetentionService
         'email'            => null,
         'address'          => null,
     ];
+
+    /** تحلّ مكان القيمة في قيود السجل المنقّاة */
+    public const REDACTION_MARK = '[مُنقّى]';
 
     public function retentionYears(): int
     {
@@ -122,6 +126,10 @@ class DataRetentionService
         $tenant->forceFill(self::CLEARED + ['anonymized_at' => now()])->save();
         $tenant->enableLogging();
 
+        // قبل القيد الصريح: التنقية تمرّ على القيود القائمة، والقيد
+        // الصريح لا يحمل قيماً فلا يضرّه أن يأتي بعدها.
+        $redactedEntries = $this->redactActivityLog($tenant);
+
         // قيدٌ صريح لا اتّكالاً على سجل الحقول التلقائي: anonymized_at
         // ليس في fillable فلا يُسجَّل، ومن لم يكن يحمل معرّفات أصلاً
         // لا يتغيّر فيه حقلٌ مسجَّل — فكان فعلٌ لا يُسترجع يمرّ بلا
@@ -133,8 +141,9 @@ class DataRetentionService
             ->performedOn($tenant)
             ->event('anonymized')
             ->withProperties([
-                'cleared_fields'  => $cleared,
-                'retention_years' => $this->retentionYears(),
+                'cleared_fields'   => $cleared,
+                'retention_years'  => $this->retentionYears(),
+                'redacted_entries' => $redactedEntries,
             ])
             ->log('محو المعرّفات الشخصية بعد انقضاء مدة الاحتفاظ');
 
@@ -144,5 +153,146 @@ class DataRetentionService
     public function isEligible(Tenant $tenant): bool
     {
         return $this->eligible()->whereKey($tenant->getKey())->exists();
+    }
+
+    /**
+     * التاريخ الذي يصير فيه المحو مستحقّاً، أو null إن كانت العلاقة
+     * قائمة بعقد نشط فلا تاريخ له أصلاً.
+     *
+     * يُستعمل في رد طلب المحو (CMP-03) ليكون الرفض مُعلَّلاً بتاريخ لا
+     * بعبارة عامة.
+     */
+    public function eligibleFrom(Tenant $tenant): ?Carbon
+    {
+        if ($this->hasActiveContract($tenant)) {
+            return null;
+        }
+
+        $lastEnd = $tenant->contracts()
+            ->selectRaw('MAX(COALESCE(termination_date, end_date)) as last_end')
+            ->value('last_end');
+
+        $basis = $lastEnd ? Carbon::parse($lastEnd) : $tenant->created_at;
+
+        return $basis?->copy()->addYears($this->retentionYears())->startOfDay();
+    }
+
+    /**
+     * طلب محو من صاحب البيانات (CMP-03).
+     *
+     * قرار المستخدم: يُرفض بسبب مسجَّل حتى تنقضي المدة. والرفض نفسه
+     * وثيقة امتثال — PDPL تُجيز الرفض حيث يلزم الحفظ لالتزام نظامي أو
+     * لتنفيذ عقد، لكنها تُلزم بالرد. فيُسجَّل الطلب ورده وسببه وتاريخ
+     * الاستحقاق، ويبقى القيد ولو مُحي المستأجر بعد ذلك.
+     *
+     * @throws ValidationException إن كان الطلب مرفوضاً
+     */
+    public function requestErasure(Tenant $tenant, ?string $note = null): Tenant
+    {
+        if ($this->isEligible($tenant)) {
+            return $this->anonymize($tenant);
+        }
+
+        $reason = $this->refusalReason($tenant);
+
+        activity('tenants')
+            ->performedOn($tenant)
+            ->event('erasure_refused')
+            ->withProperties([
+                'reason'        => $reason,
+                'eligible_from' => $this->eligibleFrom($tenant)?->toDateString(),
+                'note'          => $note ?: null,
+            ])
+            ->log('رُفض طلب محو من صاحب البيانات');
+
+        throw ValidationException::withMessages(['tenant' => $reason]);
+    }
+
+    public function refusalReason(Tenant $tenant): string
+    {
+        if ($tenant->anonymized_at !== null) {
+            return 'مُحيت معرّفات هذا المستأجر سلفاً، فلا شيء يُمحى.';
+        }
+
+        if ($this->hasActiveContract($tenant)) {
+            return 'له عقد نشط: بياناته لازمة لتنفيذ العقد، فلا يسقط حفظها بالطلب.';
+        }
+
+        $from = $this->eligibleFrom($tenant)?->toDateString() ?? '—';
+
+        return 'السجل المالي واجب الحفظ '.$this->retentionYears()
+            .' سنوات من انتهاء آخر عقد؛ يصير المحو مستحقّاً في '.$from.'.';
+    }
+
+    private function hasActiveContract(Tenant $tenant): bool
+    {
+        return $tenant->contracts()
+            ->where('status', ContractStatus::Active->value)
+            ->exists();
+    }
+
+    /**
+     * ينقّي قيم المعرّفات من قيود سجل الحركات التاريخية.
+     *
+     * محوُ صف المستأجر وحده كان يترك الثغرة مفتوحة: logOnlyDirty يحفظ
+     * القيمة القديمة والجديدة لكل تعديل، فجوالٌ عُدِّل مرّة يبقى في
+     * activity_log وتعرضه شاشة سجل الحركات. فالمحو الذي لا يمسّ السجل
+     * محوٌ في الواجهة لا في البيانات.
+     *
+     * قرار المستخدم: تنقية القيم مع إبقاء هيكل التدقيق. فيبقى القيد
+     * ومن عدّل ومتى وأيّ حقل — وتُستبدل القيمة بعلامة. وبذلك يُستوفى
+     * حق المحو بلا أن يُفقد تاريخ التدقيق، وله هو مدة حفظٍ أخرى.
+     *
+     * بـ PHP لا بدوال JSON في SQL: الأولى تعمل على المحرّكَين، والثانية
+     * تختلف صياغتها بين MySQL و SQLite.
+     *
+     * @return int عدد القيود التي نُقّيت
+     */
+    public function redactActivityLog(Tenant $tenant): int
+    {
+        $fields = array_keys(self::CLEARED);
+        $redacted = 0;
+
+        DB::table('activity_log')
+            ->where('subject_type', Tenant::class)
+            ->where('subject_id', $tenant->getKey())
+            ->orderBy('id')
+            ->each(function (object $row) use ($fields, &$redacted) {
+                $properties = json_decode((string) $row->properties, true);
+
+                if (! is_array($properties)) {
+                    return;
+                }
+
+                $changed = false;
+
+                foreach (['attributes', 'old'] as $bag) {
+                    if (! isset($properties[$bag]) || ! is_array($properties[$bag])) {
+                        continue;
+                    }
+
+                    foreach ($fields as $field) {
+                        // المفتاح موجود وقيمته ليست null ولا منقّاة سلفاً
+                        if (array_key_exists($field, $properties[$bag])
+                            && $properties[$bag][$field] !== null
+                            && $properties[$bag][$field] !== self::REDACTION_MARK) {
+                            $properties[$bag][$field] = self::REDACTION_MARK;
+                            $changed = true;
+                        }
+                    }
+                }
+
+                if (! $changed) {
+                    return;
+                }
+
+                DB::table('activity_log')
+                    ->where('id', $row->id)
+                    ->update(['properties' => json_encode($properties, JSON_UNESCAPED_UNICODE)]);
+
+                $redacted++;
+            });
+
+        return $redacted;
     }
 }

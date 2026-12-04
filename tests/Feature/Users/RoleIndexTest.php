@@ -284,6 +284,33 @@ class RoleIndexTest extends TestCase
         $this->assertSame(count($flat), count(array_unique($flat)));
     }
 
+    public function test_every_permission_is_labelled_in_arabic(): void
+    {
+        // الواجهة عربية بالكامل، والمسمّيات مكتوبة يدوياً — فكل صلاحية
+        // تُضاف بلا مسمّى تظهر باسمها الإنجليزي في شاشة الأدوار بلا أن
+        // يسقط اختبار. مرّت من هذه الفجوة tenants.anonymize و
+        // tenants.data_subject ومجالا notifications و archive.
+        $this->loginAsSuperAdmin();
+
+        $grouped = Livewire::test(RoleIndex::class)->instance()->getGroupedPermissions();
+
+        $hasLatin = fn (string $text) => preg_match('/[A-Za-z]/', $text) === 1;
+
+        foreach ($grouped as $domain => $group) {
+            $this->assertFalse(
+                $hasLatin($group['label']),
+                "مجال «{$domain}» بلا مسمّى عربي في RoleIndex"
+            );
+
+            foreach ($group['permissions'] as $permission) {
+                $this->assertFalse(
+                    $hasLatin($permission['action']),
+                    "الصلاحية «{$permission['name']}» بلا مسمّى عربي لفعلها"
+                );
+            }
+        }
+    }
+
     public function test_the_list_shows_each_role_with_its_counts(): void
     {
         $this->loginAsSuperAdmin();

@@ -19,6 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // التنبيه بجوار السجل لا بدلاً منه (OBS-02): الدالة لا تُرجع false
+        // فيبقى التسجيل الافتراضي كما هو — الملفّ المحلي هو الأثر الكامل،
+        // والتنبيه إشارةٌ إليه.
+        $exceptions->report(function (\Throwable $e): void {
+            \App\Support\ErrorAlert::record($e);
+        });
+
         // طلبات Livewire تُعرض استجابتها داخل مودال خطأ في الواجهة. بلا
         // هذا يرى المستخدم صفحة 429 الافتراضية بالإنجليزية محشورةً في
         // المودال؛ معها يرى سبباً مفهوماً وما يفعله.

@@ -76,7 +76,7 @@ class DemoReportsScenarioTest extends TestCase
         $income = app(IncomeReportService::class)->summary(new ReportFilters());
 
         $this->assertGreaterThan(0, $income['required']);
-        $this->assertEquals(0, $income['paid']);
+        $this->assertEquals(0, $income['accrual_collected']);
         $this->assertEquals($income['required'], $income['remaining']);
         $this->assertEquals(0, $income['collection_rate']);
     }

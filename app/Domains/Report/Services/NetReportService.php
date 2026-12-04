@@ -23,7 +23,10 @@ class NetReportService
         // معرَّف. إرجاع null أصدق من صفر يُقرأ كربح.
         $applies     = $out['applies'];
         $netRequired = $applies ? round($inc['required'] - $out['required'], 2) : null;
-        $netPaid     = $applies ? round($inc['paid'] - $out['paid'], 2) : null;
+        // كلا الطرفين على أساس الاستحقاق (إصلاح FIN-02): جانب الملاك لا
+        // يملك سجل دفعات بتواريخ فلا يُقاس نقدياً أصلاً، فطرحُ رقمٍ نقدي
+        // من رقم استحقاق كان يطرح أساسَي قياس مختلفين.
+        $netPaid     = $applies ? round($inc['accrual_collected'] - $out['paid'], 2) : null;
         $netOfVat    = $applies ? round($inc['net_of_vat'] - $out['net_of_vat'], 2) : null;
 
         return [
@@ -36,7 +39,8 @@ class NetReportService
 
             // الوارد
             'income_required'    => $inc['required'],
-            'income_paid'        => $inc['paid'],
+            'income_paid'        => $inc['accrual_collected'],
+            'income_cash'        => $inc['cash_received'],
             'income_remaining'   => $inc['remaining'],
             'income_rate'        => $inc['collection_rate'],
 

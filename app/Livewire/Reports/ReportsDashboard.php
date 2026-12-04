@@ -113,11 +113,24 @@ class ReportsDashboard extends Component
 
     protected function buildIncomeExport(ReportFilters $filters): array
     {
-        $data     = app(IncomeReportService::class)->byProperty($filters);
-        $headings = ['العقار', 'عدد الوحدات', 'الإجمالي المحصّل (ر.س)'];
-        $rows     = array_map(fn ($r) => [
+        $data = app(IncomeReportService::class)->byProperty($filters);
+
+        // العناوين تُسمّي الأساس (DEC-01): كان التصدير يُخرج عموداً
+        // واحداً اسمه «الإجمالي المحصّل» وقيمته نقدية، بينما الشاشة
+        // تعرض رقم الاستحقاق بالاسم نفسه تقريباً. الخدمة تحسب الأساسين
+        // أصلاً، وكان التصدير يُسقط أحدهما.
+        $headings = [
+            'العقار',
+            'عدد الوحدات',
+            'المستحق في الفترة — أساس استحقاق (ر.س)',
+            'المحصّل من مستحق الفترة — أساس استحقاق (ر.س)',
+            'النقد الوارد في الفترة — أساس نقدي (ر.س)',
+        ];
+        $rows = array_map(fn ($r) => [
             $r['property_name'],
             $r['units_count'],
+            $r['required'],
+            $r['collected'],
             $r['paid_total'],
         ], $data);
 

@@ -159,11 +159,41 @@
     {{-- ───── تبويب الوارد ───── --}}
     @elseif($activeTab === 'income')
         <div class="space-y-4">
-            <div class="grid gap-4 md:grid-cols-4">
-                <div class="erp-card p-5 text-center"><div class="text-xs text-slate-500">المستحق</div><div class="text-2xl font-black text-slate-900 mt-1">{{ number_format($income['required'], 0) }}</div><div class="text-xs text-slate-400">ر.س</div></div>
-                <div class="erp-card p-5 text-center"><div class="text-xs text-slate-500">المحصّل</div><div class="text-2xl font-black text-emerald-700 mt-1">{{ number_format($income['paid'], 0) }}</div><div class="text-xs text-slate-400">ر.س</div></div>
-                <div class="erp-card p-5 text-center"><div class="text-xs text-slate-500">المتبقي</div><div class="text-2xl font-black text-rose-600 mt-1">{{ number_format($income['remaining'], 0) }}</div><div class="text-xs text-slate-400">ر.س</div></div>
-                <div class="erp-card p-5 text-center"><div class="text-xs text-slate-500">نسبة التحصيل</div><div class="text-2xl font-black text-blue-700 mt-1">{{ $income['collection_rate'] }}</div><div class="text-xs text-slate-400">%</div></div>
+            {{-- أساس كل رقم مكتوب تحته (DEC-01): «المحصّل» وحده كان يُقرأ
+                 استحقاقاً في الشاشة ونقداً في التصدير --}}
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+                <b>أساسان مختلفان، وكلاهما صحيح.</b>
+                <b>أساس الاستحقاق</b> يقيس ما استُحق في الفترة بتاريخ استحقاق القسط.
+                و<b>الأساس النقدي</b> يقيس ما دخل الحساب فيها بتاريخ سداد الدفعة.
+                فدفعةٌ في يونيو عن قسط يناير يراها النقدي في يونيو ويراها الاستحقاق في يناير.
+            </div>
+
+            <div class="grid gap-4 md:grid-cols-5">
+                <div class="erp-card p-5 text-center">
+                    <div class="text-xs text-slate-500">المستحق في الفترة</div>
+                    <div class="text-2xl font-black text-slate-900 mt-1">{{ number_format($income['required'], 0) }}</div>
+                    <div class="text-xs text-slate-400">ر.س · أساس استحقاق</div>
+                </div>
+                <div class="erp-card p-5 text-center">
+                    <div class="text-xs text-slate-500">المحصّل من مستحق الفترة</div>
+                    <div class="text-2xl font-black text-emerald-700 mt-1">{{ number_format($income['accrual_collected'], 0) }}</div>
+                    <div class="text-xs text-slate-400">ر.س · أساس استحقاق</div>
+                </div>
+                <div class="erp-card p-5 text-center">
+                    <div class="text-xs text-slate-500">النقد الوارد في الفترة</div>
+                    <div class="text-2xl font-black text-sky-700 mt-1">{{ number_format($income['cash_received'], 0) }}</div>
+                    <div class="text-xs text-slate-400">ر.س · أساس نقدي</div>
+                </div>
+                <div class="erp-card p-5 text-center">
+                    <div class="text-xs text-slate-500">المتبقي من مستحق الفترة</div>
+                    <div class="text-2xl font-black text-rose-600 mt-1">{{ number_format($income['remaining'], 0) }}</div>
+                    <div class="text-xs text-slate-400">ر.س · أساس استحقاق</div>
+                </div>
+                <div class="erp-card p-5 text-center">
+                    <div class="text-xs text-slate-500">نسبة التحصيل</div>
+                    <div class="text-2xl font-black text-blue-700 mt-1">{{ $income['collection_rate'] }}</div>
+                    <div class="text-xs text-slate-400">% · أساس استحقاق</div>
+                </div>
             </div>
             <div class="erp-card p-5">
                 <div class="mb-2 flex justify-between text-sm font-bold">

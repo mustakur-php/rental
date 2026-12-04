@@ -3,36 +3,73 @@
 namespace App\Domains\Report\Services;
 
 use App\Domains\Report\DTOs\ReportFilters;
+use App\Domains\Payment\Models\Payment;
 use App\Domains\Payment\Models\PaymentSchedule;
 use App\Domains\Property\Models\Property;
+use App\Enums\PaymentScheduleStatus;
 use App\Enums\PaymentStatus;
 
 class IncomeReportService
 {
+    /**
+     * ملخّص الوارد بالأساسين، كلٌّ مسمّى (DEC-01).
+     *
+     * الاستحقاق يقيس ما استُحق في الفترة بـ due_date وكم حُصِّل منه،
+     * والنقدي يقيس ما دخل الحساب فعلاً فيها بـ payment_date. الرقمان
+     * مشروعان محاسبياً ومختلفان: دفعةٌ في يونيو عن قسط يناير يراها
+     * النقدي في يونيو ويراها الاستحقاق في يناير.
+     *
+     * والخلل لم يكن وجودهما بل أن الشاشة كانت تعرض الاستحقاق باسم
+     * «المحصّل» ويعرض التصدير النقديَّ باسم «الإجمالي المحصّل» — فيقرأ
+     * المدير رقمين لسؤالٍ واحد ويظنّ أحدهما خطأً.
+     */
     public function summary(ReportFilters $filters): array
     {
-        // نستخدم PaymentSchedule كأساس لكلا القيمتين لتوحيد الدلالة:
-        // required = مجموع الأقساط المطلوبة (due_date ضمن الفترة)
-        // paid     = مجموع paid_amount على نفس الأقساط (المدفوع فعلاً منها)
-        // هذا يمنع حالة تجاوز نسبة التحصيل 100% عند فلترة بتاريخ
         $scheduleQuery = PaymentSchedule::query();
         app(ReportQueryService::class)->applyScheduleFilters($scheduleQuery, $filters);
 
         $required  = (float) (clone $scheduleQuery)->sum('total_amount');
-        $paid      = (float) (clone $scheduleQuery)->sum('paid_amount');
+        $collected = (float) (clone $scheduleQuery)->sum('paid_amount');
         $vat       = (float) (clone $scheduleQuery)->sum('vat_amount');
-        $remaining = max($required - $paid, 0);
+        $remaining = max($required - $collected, 0);
 
         return [
-            'required'        => round($required, 2),
-            'paid'            => round($paid, 2),
-            'remaining'       => round($remaining, 2),
+            // ── أساس الاستحقاق ──────────────────────────
+            'required'          => round($required, 2),
+            'accrual_collected' => round($collected, 2),
+            'remaining'         => round($remaining, 2),
+
+            // ── الأساس النقدي ───────────────────────────
+            'cash_received'     => round($this->cashReceived($filters), 2),
+
             // الضريبة محصَّلة لصالح هيئة الزكاة والضريبة لا إيراداً للشركة،
             // فإجمالي شامل لها يبالغ في الإيراد وفي الهامش المحسوب عليه.
-            'vat'             => round($vat, 2),
-            'net_of_vat'      => round($required - $vat, 2),
-            'collection_rate' => $required > 0 ? round(($paid / $required) * 100, 2) : 0,
+            'vat'               => round($vat, 2),
+            'net_of_vat'        => round($required - $vat, 2),
+
+            // نسبة التحصيل على أساس الاستحقاق وحده: قسمة نقدِ الفترة على
+            // مستحقّها تتجاوز 100% متى دخل نقدٌ عن فترةٍ سابقة.
+            'collection_rate'   => $required > 0 ? round(($collected / $required) * 100, 2) : 0,
         ];
+    }
+
+    /**
+     * ما دخل فعلاً في الفترة: الدفعات بتاريخ سدادها.
+     *
+     * القيود المعاكسة (FIN-08) مبالغها سالبة وحالتها reversal، فحصرُ
+     * الحالة على registered يُخرجها ويُخرج أصلها المُصحَّح معها — وهو
+     * الصواب: دفعةٌ صُحِّحت لم تدخل الحساب.
+     */
+    private function cashReceived(ReportFilters $filters): float
+    {
+        return (float) Payment::query()
+            ->where('status', PaymentStatus::Registered->value)
+            ->when($filters->dateFrom, fn ($q) => $q->whereDate('payment_date', '>=', $filters->dateFrom))
+            ->when($filters->dateTo, fn ($q) => $q->whereDate('payment_date', '<=', $filters->dateTo))
+            ->when($filters->propertyId, fn ($q) => $q->where('property_id', $filters->propertyId))
+            ->when($filters->unitId, fn ($q) => $q->where('unit_id', $filters->unitId))
+            ->when($filters->tenantId, fn ($q) => $q->where('tenant_id', $filters->tenantId))
+            ->sum('amount');
     }
 
     public function byProperty(ReportFilters $filters): array
@@ -86,6 +123,10 @@ class IncomeReportService
         return PaymentSchedule::query()
             ->join('contracts', 'contracts.id', '=', 'payment_schedules.contract_id')
             ->join('units', 'units.id', '=', 'contracts.unit_id')
+            // الملغاة تُستثنى كما يستثنيها applyScheduleFilters (إصلاح
+            // FIN-06). بدونها لا يطابق مجموع العقارات رقمَ الملخّص لنفس
+            // الفترة، والرقمان معروضان في الشاشة نفسها.
+            ->where('payment_schedules.status', '!=', PaymentScheduleStatus::Cancelled->value)
             ->when($filters->dateFrom, fn ($q) => $q->whereDate('payment_schedules.due_date', '>=', $filters->dateFrom))
             ->when($filters->dateTo,   fn ($q) => $q->whereDate('payment_schedules.due_date', '<=', $filters->dateTo))
             ->when($filters->propertyId, fn ($q) => $q->where('units.property_id', $filters->propertyId))

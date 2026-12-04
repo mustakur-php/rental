@@ -44,11 +44,13 @@ class ReportsBlueprintTest extends TestCase
         $summary = app(IncomeReportService::class)->summary(new ReportFilters());
 
         $this->assertArrayHasKey('required', $summary);
-        $this->assertArrayHasKey('paid', $summary);
+        // accrual_collected لا paid: الاسم يُسمّي أساس القياس (DEC-01)
+        $this->assertArrayHasKey('accrual_collected', $summary);
+        $this->assertArrayHasKey('cash_received', $summary);
         $this->assertArrayHasKey('remaining', $summary);
         $this->assertArrayHasKey('collection_rate', $summary);
 
-        $this->assertEquals($paidAmount, $summary['paid']);
+        $this->assertEquals($paidAmount, $summary['accrual_collected']);
         $this->assertGreaterThan(0, $summary['required']);
         $this->assertGreaterThanOrEqual(0, $summary['remaining']);
         $this->assertGreaterThan(0, $summary['collection_rate']);
@@ -103,8 +105,8 @@ class ReportsBlueprintTest extends TestCase
         $summary = app(IncomeReportService::class)->summary(new ReportFilters(unitId: $secondUnit->id));
 
         $this->assertEquals(round((float) $secondContract->paymentSchedules()->sum('total_amount'), 2), $summary['required']);
-        $this->assertEquals(250.0, $summary['paid']);
-        $this->assertNotEquals(350.0, $summary['paid']);
+        $this->assertEquals(250.0, $summary['accrual_collected']);
+        $this->assertNotEquals(350.0, $summary['accrual_collected']);
     }
 
     public function test_aging_report_buckets_overdue_amounts(): void

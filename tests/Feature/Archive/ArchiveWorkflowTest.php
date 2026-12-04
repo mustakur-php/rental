@@ -10,6 +10,7 @@ use App\Livewire\Archive\ArchiveIndex;
 use App\Livewire\Properties\PropertyIndex;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ArchiveWorkflowTest extends TestCase
@@ -50,6 +51,47 @@ class ArchiveWorkflowTest extends TestCase
         $this->assertNull($property->fresh()->archived_at);
         $this->assertNull($unit->fresh()->archived_at);
         $this->assertNull($lease->fresh()->archived_at);
+    }
+
+    /**
+     * التبويبات الخمسة كلها تُرسَم.
+     *
+     * الجدول المشترك يختار محتواه بـ match($tab) بلا default، فتبويب
+     * خامس يرميه UnhandledMatchError. تبويب الاحتفاظ (CMP-01) جُعل
+     * بلوكاً منفصلاً لهذا السبب، والاختبار يُثبت أن الفصل لم يُعطّل
+     * التبويبات الأربعة القديمة.
+     */
+    #[DataProvider('tabs')]
+    public function test_every_tab_renders(string $tab): void
+    {
+        $this->loginAsSuperAdmin();
+
+        Livewire::test(ArchiveIndex::class)
+            ->call('setTab', $tab)
+            ->assertSet('tab', $tab)
+            ->assertHasNoErrors()
+            ->assertOk();
+    }
+
+    public static function tabs(): array
+    {
+        return [
+            'properties' => ['properties'],
+            'units'      => ['units'],
+            'tenants'    => ['tenants'],
+            'contracts'  => ['contracts'],
+            'retention'  => ['retention'],
+        ];
+    }
+
+    public function test_an_unknown_tab_is_ignored(): void
+    {
+        $this->loginAsSuperAdmin();
+
+        Livewire::test(ArchiveIndex::class)
+            ->call('setTab', 'nonsense')
+            ->assertSet('tab', 'properties')
+            ->assertOk();
     }
 
     private function createLeasedProperty(): array

@@ -37,6 +37,9 @@ class RolePermissionSeeder extends Seeder
 
             // ── المستأجرون ────────────────────────────────
             'tenants.view', 'tenants.create', 'tenants.edit', 'tenants.archive',
+            // محو المعرّفات الشخصية (CMP-01): غير قابل للاسترجاع، فلا
+            // يُمنح لأي دور إلا مدير النظام (يأخذ * تلقائياً)
+            'tenants.anonymize',
 
             // ── التقارير ──────────────────────────────────
             'reports.view',

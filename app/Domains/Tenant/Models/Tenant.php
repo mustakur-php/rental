@@ -42,6 +42,7 @@ class Tenant extends Model
     protected $casts = [
         'birth_date' => 'date',
         'archived_at' => 'datetime',
+        'anonymized_at' => 'datetime',
         // مشفَّر في مكانه (CMP-02). ليس في fillable عمود البصمة:
         // يُحسب هنا لا من نموذج الواجهة.
         'national_id' => 'encrypted',

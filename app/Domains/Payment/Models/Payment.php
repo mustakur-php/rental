@@ -24,6 +24,8 @@ class Payment extends Model
         'code',
         'contract_id',
         'payment_schedule_id',
+        'reverses_payment_id',
+        'reversal_reason',
         'tenant_id',
         'unit_id',
         'property_id',
@@ -49,6 +51,18 @@ class Payment extends Model
     public function paymentSchedule(): BelongsTo
     {
         return $this->belongsTo(PaymentSchedule::class);
+    }
+
+    /** الدفعة التي يُصحّحها هذا القيد (FIN-08) */
+    public function reversedPayment(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reverses_payment_id');
+    }
+
+    /** هل صُحِّحت هذه الدفعة؟ يُستعمل لإخفاء زر التصحيح */
+    public function isReversible(): bool
+    {
+        return $this->status === PaymentStatus::Registered;
     }
 
     public function tenant(): BelongsTo

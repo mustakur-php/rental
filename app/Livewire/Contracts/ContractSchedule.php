@@ -8,6 +8,8 @@ use Livewire\Component;
 use App\Domains\Contract\Models\Contract;
 use App\Domains\Payment\Models\PaymentSchedule;
 use App\Domains\Payment\Actions\RegisterPaymentAction;
+use App\Domains\Payment\Actions\ReversePaymentAction;
+use Illuminate\Validation\ValidationException;
 
 class ContractSchedule extends Component
 {
@@ -32,6 +34,42 @@ class ContractSchedule extends Component
 
         $this->validatePaymentForm();
         $this->registerPaymentThroughAction($action);
+    }
+
+    // ─── تصحيح دفعة بقيد معاكس (FIN-08) ──────────────
+
+    public bool   $showReverseModal  = false;
+    public ?int   $reversingPaymentId = null;
+    public string $reversalReason    = '';
+
+    public function openReverseModal(int $paymentId): void
+    {
+        $this->resetValidation();
+        $this->reversingPaymentId = $paymentId;
+        $this->reversalReason     = '';
+        $this->showReverseModal   = true;
+    }
+
+    public function reversePayment(ReversePaymentAction $action): void
+    {
+        // قرار المستخدم: المحاسب والمدير العام، بـ payments.edit
+        // الموجودة لا بصلاحية جديدة.
+        if (! $this->requirePermission('payments.edit')) return;
+
+        try {
+            $action->execute($this->reversingPaymentId, $this->reversalReason);
+        } catch (ValidationException $e) {
+            // مفاتيح الفعل ('reason') ليست مفاتيح الواجهة
+            foreach ($e->errors() as $messages) {
+                $this->addError('reversalReason', $messages[0]);
+            }
+
+            return;
+        }
+
+        $this->showReverseModal   = false;
+        $this->reversingPaymentId = null;
+        $this->dispatch('notify', message: 'تم تصحيح الدفعة بقيد معاكس');
     }
 
     public function render()

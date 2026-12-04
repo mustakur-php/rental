@@ -113,14 +113,50 @@
                     </tr>
                     @if($schedule->payments->isNotEmpty())
                     @foreach($schedule->payments as $payment)
+                    @php
+                        // ثلاث حالات: دفعة قائمة، دفعة صُحِّحت (تبقى معروضة
+                        // مشطوبة لأن السجل لا يُنظَّف)، وقيد التصحيح نفسه.
+                        $statusValue  = $payment->status instanceof \BackedEnum ? $payment->status->value : $payment->status;
+                        $isReversal   = $statusValue === 'reversal';
+                        $wasReversed  = $statusValue === 'reversed';
+                    @endphp
                     <tr x-show="openSchedule === {{ $schedule->id }}" x-cloak
-                        class="bg-emerald-50/40 text-xs border-t border-emerald-100">
+                        @class([
+                            'text-xs border-t',
+                            'bg-emerald-50/40 border-emerald-100' => ! $isReversal && ! $wasReversed,
+                            'bg-slate-50 border-slate-200 text-slate-400' => $wasReversed,
+                            'bg-rose-50/50 border-rose-100' => $isReversal,
+                        ])>
                         <td class="px-5 py-2 text-slate-400">└</td>
                         <td class="px-5 py-2 text-slate-500">{{ $payment->payment_date?->format('Y/m/d') }}</td>
-                        <td class="px-5 py-2 font-semibold text-emerald-700">{{ number_format($payment->amount, 0) }} ر.س</td>
+                        <td @class([
+                                'px-5 py-2 font-semibold',
+                                'text-emerald-700' => ! $isReversal && ! $wasReversed,
+                                'text-slate-400 line-through' => $wasReversed,
+                                'text-rose-700' => $isReversal,
+                            ])>
+                            {{ number_format($payment->amount, 0) }} ر.س
+                        </td>
                         <td class="px-5 py-2 text-slate-500">{{ $methodLabels[$payment->method] ?? $payment->method }}</td>
                         <td class="px-5 py-2 text-slate-400">{{ $payment->reference_number ?: '—' }}</td>
-                        <td class="px-5 py-2 text-slate-400" colspan="2">{{ $payment->notes ?: '' }}</td>
+                        <td class="px-5 py-2 text-slate-400">
+                            @if($isReversal)
+                                <span class="font-semibold text-rose-700">قيد تصحيح</span>
+                                — {{ $payment->reversal_reason }}
+                            @elseif($wasReversed)
+                                <span class="font-semibold">مُصحَّحة</span>
+                            @else
+                                {{ $payment->notes ?: '' }}
+                            @endif
+                        </td>
+                        <td class="px-5 py-2 text-left">
+                            @if($payment->isReversible() && auth()->user()?->can('payments.edit'))
+                                <button wire:click="openReverseModal({{ $payment->id }})"
+                                    class="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline">
+                                    تصحيح
+                                </button>
+                            @endif
+                        </td>
                     </tr>
                     @endforeach
                     @endif
@@ -131,6 +167,44 @@
 
     {{-- مودال الملاحظات --}}
     <x-rental.note-modal :show="$showNoteModal" subject="العميل" />
+
+    {{-- مودال تصحيح دفعة بقيد معاكس (FIN-08) --}}
+    @if($showReverseModal)
+    <div class="erp-modal-overlay">
+        <div class="erp-modal-box max-w-md">
+            <div class="erp-modal-header">
+                <h3 class="text-base font-extrabold text-slate-800">تصحيح دفعة</h3>
+                <button wire:click="$set('showReverseModal', false)" class="text-slate-400 hover:text-slate-600">&times;</button>
+            </div>
+
+            <div class="space-y-4 p-5">
+                <p class="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+                    الدفعة لا تُحذف ولا يُعدَّل مبلغها: تبقى في السجل ويُضاف قيد
+                    معاكس يُلغي أثرها المالي. يعود القسط لما كان عليه قبلها، ويبقى
+                    في السجل أن تصحيحاً جرى ومتى ولماذا.
+                </p>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-600">سبب التصحيح</label>
+                    <textarea wire:model="reversalReason" rows="3"
+                        placeholder="مثال: سُجّلت على العقد الخطأ، أو شيك مرتجع"
+                        @class(['mt-2 w-full rounded-2xl border px-4 py-3 text-sm focus:outline-none focus:ring-2',
+                            'border-rose-300 bg-rose-50 focus:ring-rose-300' => $errors->has('reversalReason'),
+                            'border-slate-200 bg-slate-50 focus:ring-slate-300' => ! $errors->has('reversalReason')])></textarea>
+                    @error('reversalReason') <p class="mt-1 text-xs font-bold text-rose-600">{{ $message }}</p> @enderror
+                </div>
+            </div>
+
+            <div class="erp-modal-footer">
+                <button wire:click="$set('showReverseModal', false)" class="erp-btn-soft">إلغاء</button>
+                <button wire:click="reversePayment" wire:loading.attr="disabled" class="erp-btn-danger">
+                    <span wire:loading.remove wire:target="reversePayment">تأكيد التصحيح</span>
+                    <span wire:loading wire:target="reversePayment">جارٍ التصحيح...</span>
+                </button>
+            </div>
+        </div>
+    </div>
+    @endif
 
     {{-- مودال الدفع --}}
     @if($showPaymentModal)

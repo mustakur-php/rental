@@ -61,6 +61,85 @@ jobs:
       - name: تشغيل الاختبارات
         run: php artisan test
 
+  mysql:
+    name: الاختبارات على MySQL
+    runs-on: ubuntu-latest
+
+    # الإنتاج على MySQL والوظيفة أعلاه على SQLite، فمسار MySQL في
+    # الترحيلات كان يصل الإنتاج بلا أن يُنفَّذ مرّةً واحدة. وأخطر ما
+    # كُتب منه ترحيل CMP-02: يحذف فهرساً ويحوّل varchar(80) إلى TEXT
+    # قبل تشفير الصفوف — وبترُ عمودٍ هناك فقدانُ هوياتٍ بلا خطأ ظاهر.
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: rental_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: rental_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      # يُسقط المجموعة إن عملت على SQLite رغم ما أعلنته الوظيفة.
+      # الشرح في tests/Feature/DatabaseDriverTest.php
+      EXPECTED_DB_DRIVER: mysql
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تهيئة PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, zip, gd, pdo_mysql, bcmath
+          coverage: none
+
+      - name: استرجاع كاش composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: تثبيت اعتماديات PHP
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: تهيئة البيئة
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: بناء الأصول للاختبارات
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      # صعوداً ثم نزولاً على قاعدة MySQL حقيقية: الصعود يكشف ما ترفضه
+      # MySQL وتتسامح معه SQLite، والنزول يكشف down() لا يُستعمل إلا
+      # في طارئ — وأسوأ وقتٍ لاكتشاف أنه مكسور هو ذلك الطارئ.
+      - name: الترحيلات صعوداً ونزولاً
+        run: |
+          php artisan migrate --force
+          php artisan migrate:rollback --force
+          php artisan migrate --force
+
+      - name: تشغيل الاختبارات على MySQL
+        run: php artisan test
+
   security:
     name: فحص الثغرات
     runs-on: ubuntu-latest

@@ -159,7 +159,10 @@ class ReportsDashboard extends Component
         $tenantRows   = $service->overdue($filters);
         $ownerRows    = $service->ownerOverdue($filters);
 
-        $headings = ['النوع', 'المستأجر / المالك', 'العقار', 'الوحدة', 'تاريخ الاستحقاق', 'أيام التأخير', 'الإجمالي (ر.س)', 'المدفوع (ر.س)', 'المتبقي (ر.س)', 'ملاحظات'];
+        // «حالة السجل» عمودٌ لا زينة: الأرشفة إخفاءٌ من الواجهات اليومية لا
+        // إلغاءٌ مالي، فالدين يبقى في التقرير (DEC-02) — لكن قارئ الملف
+        // لا بدّ أن يعرف أن هذا الدين على عقدٍ مؤرشف لا على عقدٍ قائم.
+        $headings = ['النوع', 'المستأجر / المالك', 'العقار', 'الوحدة', 'تاريخ الاستحقاق', 'أيام التأخير', 'الإجمالي (ر.س)', 'المدفوع (ر.س)', 'المتبقي (ر.س)', 'حالة السجل', 'ملاحظات'];
 
         $rows = [];
 
@@ -175,16 +178,17 @@ class ReportsDashboard extends Component
                 $r['total_amount'],
                 $r['paid'],
                 $r['remaining'],
+                $r['is_archived'] ? 'مؤرشف' : 'قائم',
                 $r['notes'] ?? '',
             ];
         }
         // سطر إجمالي المستأجرين
         if (count($tenantRows)) {
-            $rows[] = ['إجمالي المستأجرين', '', '', '', '', '', array_sum(array_column($tenantRows, 'total_amount')), array_sum(array_column($tenantRows, 'paid')), array_sum(array_column($tenantRows, 'remaining')), ''];
+            $rows[] = ['إجمالي المستأجرين', '', '', '', '', '', array_sum(array_column($tenantRows, 'total_amount')), array_sum(array_column($tenantRows, 'paid')), array_sum(array_column($tenantRows, 'remaining')), '', ''];
         }
 
         // ─ فاصل
-        $rows[] = ['', '', '', '', '', '', '', '', '', ''];
+        $rows[] = ['', '', '', '', '', '', '', '', '', '', ''];
 
         // ─ دفعات الملاك
         foreach ($ownerRows as $r) {
@@ -198,17 +202,19 @@ class ReportsDashboard extends Component
                 $r['total_amount'],
                 $r['paid'],
                 $r['remaining'],
+                $r['is_archived'] ? 'مؤرشف' : 'قائم',
                 $r['notes'] ?? '',
             ];
         }
         // سطر إجمالي الملاك
         if (count($ownerRows)) {
-            $rows[] = ['إجمالي الملاك', '', '', '', '', '', array_sum(array_column($ownerRows, 'total_amount')), array_sum(array_column($ownerRows, 'paid')), array_sum(array_column($ownerRows, 'remaining')), ''];
+            $rows[] = ['إجمالي الملاك', '', '', '', '', '', array_sum(array_column($ownerRows, 'total_amount')), array_sum(array_column($ownerRows, 'paid')), array_sum(array_column($ownerRows, 'remaining')), '', ''];
         }
 
         // ─ الإجمالي الكلي
-        $allRows = array_merge($tenantRows, $ownerRows);
-        $rows[]  = ['الإجمالي الكلي', '', '', '', '', '', array_sum(array_column($allRows, 'total_amount')), array_sum(array_column($allRows, 'paid')), array_sum(array_column($allRows, 'remaining')), ''];
+        $allRows  = array_merge($tenantRows, $ownerRows);
+        $archived = count(array_filter(array_column($allRows, 'is_archived')));
+        $rows[]   = ['الإجمالي الكلي', '', '', '', '', '', array_sum(array_column($allRows, 'total_amount')), array_sum(array_column($allRows, 'paid')), array_sum(array_column($allRows, 'remaining')), $archived ? "منه {$archived} مؤرشف" : '', ''];
 
         return [$headings, $rows, 'تقرير-المتأخرات-'.now()->format('Ymd'), 'تقرير المتأخرات التفصيلي'];
     }

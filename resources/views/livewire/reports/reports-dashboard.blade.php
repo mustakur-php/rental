@@ -313,8 +313,12 @@
                         {{ count($arrearsOverdue) }} دفعة
                     </span>
                 </h3>
+                @php $archivedCount = count(array_filter(array_column($arrearsOverdue, 'is_archived'))); @endphp
                 <span class="text-sm font-bold text-rose-700">
                     الإجمالي: {{ number_format(array_sum(array_column($arrearsOverdue, 'remaining')), 2) }} ر.س
+                    @if($archivedCount)
+                        <span class="font-semibold text-slate-500">— منها {{ $archivedCount }} على عقودٍ مؤرشفة</span>
+                    @endif
                 </span>
             </div>
 
@@ -347,7 +351,14 @@
                             };
                         @endphp
                         <tr class="hover:bg-slate-50 transition-colors">
-                            <td class="px-5 py-3.5 font-semibold text-slate-800">{{ $row['tenant'] ?? '—' }}</td>
+                            <td class="px-5 py-3.5 font-semibold text-slate-800">
+                                {{ $row['tenant'] ?? '—' }}
+                                @if($row['is_archived'])
+                                    {{-- الدين باقٍ وإن أُرشف عقده (DEC-02)، فالعلامة تمنع قراءته ديناً على عقدٍ قائم --}}
+                                    <span class="mr-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600"
+                                          title="العقد أو وحدته أو عقاره مؤرشف — الدين قائم محاسبياً">مؤرشف</span>
+                                @endif
+                            </td>
                             <td class="px-5 py-3.5 text-slate-600">
                                 {{ $row['property'] ?? '—' }}
                                 @if($row['unit'])
@@ -399,8 +410,12 @@
                         {{ count($arrearsOwnerOverdue) }} دفعة
                     </span>
                 </h3>
+                @php $archivedOwnerCount = count(array_filter(array_column($arrearsOwnerOverdue, 'is_archived'))); @endphp
                 <span class="text-sm font-bold text-orange-700">
                     الإجمالي: {{ number_format(array_sum(array_column($arrearsOwnerOverdue, 'remaining')), 2) }} ر.س
+                    @if($archivedOwnerCount)
+                        <span class="font-semibold text-slate-500">— منها {{ $archivedOwnerCount }} على عقودٍ مؤرشفة</span>
+                    @endif
                 </span>
             </div>
 
@@ -433,7 +448,13 @@
                             };
                         @endphp
                         <tr class="hover:bg-slate-50 transition-colors">
-                            <td class="px-5 py-3.5 font-semibold text-slate-800">{{ $row['owner'] ?? '—' }}</td>
+                            <td class="px-5 py-3.5 font-semibold text-slate-800">
+                                {{ $row['owner'] ?? '—' }}
+                                @if($row['is_archived'])
+                                    <span class="mr-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600"
+                                          title="عقد المالك أو عقاره مؤرشف — الالتزام قائم محاسبياً">مؤرشف</span>
+                                @endif
+                            </td>
                             <td class="px-5 py-3.5 text-slate-600">{{ $row['property'] ?? '—' }}</td>
                             <td class="px-5 py-3.5 text-slate-700">
                                 {{ $row['due_date'] instanceof \Carbon\Carbon ? $row['due_date']->format('Y/m/d') : $row['due_date'] }}

@@ -35,6 +35,13 @@ class ArrearsReportService
                 'remaining'    => round($remaining, 2),
                 'days_overdue' => (int) Carbon::parse($schedule->due_date)->diffInDays(now()->startOfDay()),
                 'notes'        => $schedule->notes,
+
+                // الأرشفة إخفاءٌ من الواجهات اليومية لا إلغاء مالي،
+                // فالدين يبقى — لكنه يُعلَّم (DEC-02) كي لا يُقرأ ديناً
+                // على عقدٍ قائم.
+                'is_archived'  => $schedule->contract?->archived_at !== null
+                    || $schedule->contract?->unit?->archived_at !== null
+                    || $schedule->contract?->unit?->property?->archived_at !== null,
             ];
         })->filter(fn ($row) => $row['remaining'] > 0)->values()->toArray();
     }
@@ -80,6 +87,8 @@ class ArrearsReportService
                 'remaining'    => round($schedule->remaining_amount, 2),
                 'days_overdue' => (int) Carbon::parse($schedule->due_date)->diffInDays(now()->startOfDay()),
                 'notes'        => $schedule->notes,
+                'is_archived'  => $schedule->lease?->archived_at !== null
+                    || $schedule->lease?->property?->archived_at !== null,
             ];
         })->filter(fn ($row) => $row['remaining'] > 0)->values()->toArray();
     }

@@ -113,7 +113,14 @@ class DataRetentionService
         ));
 
         // الكتابة على الموديل لا بـ DB::table: البصمة تُحسب في saving.
+        //
+        // والسجل التلقائي يُعطَّل لهذه الكتابة وحدها: logOnlyDirty يكتب
+        // قيد "updated" يحمل old.mobile و old.email و old.address —
+        // أي أن المحو كان يُثبّت ما محاه في جدولٍ يُعرض في شاشة سجل
+        // الحركات. القيد الصريح أدناه يُغني عنه: يُسمّي الحقول بلا قيمها.
+        $tenant->disableLogging();
         $tenant->forceFill(self::CLEARED + ['anonymized_at' => now()])->save();
+        $tenant->enableLogging();
 
         // قيدٌ صريح لا اتّكالاً على سجل الحقول التلقائي: anonymized_at
         // ليس في fillable فلا يُسجَّل، ومن لم يكن يحمل معرّفات أصلاً

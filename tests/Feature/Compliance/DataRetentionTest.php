@@ -211,19 +211,39 @@ class DataRetentionTest extends TestCase
         );
     }
 
-    public function test_the_erasure_log_does_not_carry_the_erased_values(): void
+    public function test_the_erasure_writes_no_erased_value_into_any_log_entry(): void
     {
-        // قيدٌ يحمل رقم الهوية يُبطل المحو ويُعيد تسريب CMP-02.
+        // الفحص على السجل كله لا على القيد الصريح وحده: السجل التلقائي
+        // كان يكتب قيد "updated" بـ old.mobile و old.email و old.address
+        // في الكتابة نفسها، فكان المحو يُثبّت ما محاه في جدولٍ يُعرض في
+        // شاشة سجل الحركات. فحصُ قيدٍ واحد كان سيمرّ على ذلك.
         $tenant = $this->tenantWithEndedContract('2019-01-01', '2019-12-31');
-        $tenant->update(['national_id' => '1098765432', 'mobile' => '0501234567']);
+        $tenant->update([
+            'national_id' => '1098765432',
+            'mobile'      => '0501234567',
+            'email'       => 'leak@example.com',
+            'address'     => 'حيّ النرجس',
+        ]);
         DB::table('activity_log')->delete();
 
         app(DataRetentionService::class)->anonymize($tenant);
 
-        $properties = (string) DB::table('activity_log')->where('event', 'anonymized')->value('properties');
+        // الخاصيّات تُخزَّن JSON بهروب \uXXXX، فالبحث عن نصٍّ عربي فيها
+        // لا يُطابق أبداً ويمرّ الاختبار كاذباً. يُفكّ ويُعاد ترميزه.
+        $rows = DB::table('activity_log')->pluck('properties');
+        $this->assertNotEmpty($rows, 'لا قيد في السجل — الفحص بلا معنى');
 
-        $this->assertStringNotContainsString('1098765432', $properties);
-        $this->assertStringNotContainsString('0501234567', $properties);
+        $log = $rows
+            ->map(fn ($p) => json_encode(json_decode((string) $p, true), JSON_UNESCAPED_UNICODE))
+            ->implode("\n");
+
+        foreach (['1098765432', '0501234567', 'leak@example.com', 'حيّ النرجس'] as $secret) {
+            $this->assertStringNotContainsString(
+                $secret,
+                $log,
+                "المحو كتب «{$secret}» في سجل الحركات"
+            );
+        }
     }
 
     // ─── عبر الشاشة ──────────────────────────────────

@@ -2,15 +2,13 @@
 
 namespace App\Livewire\Contracts;
 
-use App\Enums\ContractStatus;
+use App\Domains\Contract\Actions\TerminateContractAction;
+use App\Domains\Contract\Data\TerminateContractData;
+use App\Domains\Contract\Models\Contract;
 use App\Enums\PaymentScheduleStatus;
-use App\Enums\UnitStatus;
 use App\Traits\HasPermissionGuard;
-use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
-use App\Domains\Contract\Models\Contract;
 
 class ContractIndex extends Component
 {
@@ -63,10 +61,12 @@ class ContractIndex extends Component
     }
 
     // ─── تنفيذ الإنهاء ───────────────────────────────
-    public function terminateContract(): void
+    public function terminateContract(TerminateContractAction $action): void
     {
         if (! $this->requirePermission('contracts.terminate')) return;
 
+        // التحقق هنا لأنه تحقّق نموذجٍ برسائل حقول الواجهة، أمّا شروط
+        // العملية نفسها (نشط، غير مؤرشف) فداخل الفعل.
         $this->validate([
             'terminateForm.date'   => ['required', 'date'],
             'terminateForm.reason' => ['required', 'string'],
@@ -75,49 +75,10 @@ class ContractIndex extends Component
             'terminateForm.reason.required' => 'سبب الإنهاء إلزامي',
         ]);
 
-        $contract = Contract::with('unit', 'paymentSchedules')
-            ->notArchived()
-            ->where('status', ContractStatus::Active->value)
-            ->findOrFail($this->terminatingContractId);
-
-        $terminationDate = Carbon::parse($this->terminateForm['date']);
-
-        // منتهي مبكراً إذا قبل تاريخ النهاية الأصلي، وإلا منتهي
-        $newStatus = $terminationDate->lt($contract->end_date)
-            ? ContractStatus::EarlyEnded
-            : ContractStatus::Ended;
-
-        // ثلاث كتابات على ثلاثة جداول: إمّا أن تتم كلها أو لا شيء منها.
-        // بدون المعاملة، فشلٌ بعد الخطوة الأولى يترك عقداً منتهياً ووحدةً ما
-        // زالت "مؤجّرة" فلا يمكن تأجيرها، وأقساطاً مستقبلية حيّة تولّد مطالبات
-        // على مستأجر غادر.
-        DB::transaction(function () use ($contract, $terminationDate, $newStatus) {
-            // 1) تحديث العقد
-            $contract->update([
-                'status'             => $newStatus->value,
-                'termination_date'   => $terminationDate->toDateString(),
-                'termination_reason' => $this->terminateForm['reason'],
-                'termination_notes'  => $this->terminateForm['notes'] ?: null,
-            ]);
-
-            // 2) تحرير الوحدة
-            $contract->unit?->update(['status' => UnitStatus::Vacant->value]);
-
-            // 3) إلغاء الأقساط المستقبلية فقط (due_date > تاريخ الإنهاء)
-            //    الأقساط المتأخرة والجزئية التي مرّ تاريخها تبقى كـ"دين" على المستأجر
-            $contract->paymentSchedules()
-                ->whereIn('status', [
-                    PaymentScheduleStatus::Pending->value,
-                    PaymentScheduleStatus::NearDue->value,
-                    PaymentScheduleStatus::Due->value,
-                    PaymentScheduleStatus::Partial->value,
-                ])
-                ->where('due_date', '>', $terminationDate->toDateString())
-                ->update([
-                    'status'           => PaymentScheduleStatus::Cancelled->value,
-                    'remaining_amount' => 0,
-                ]);
-        });
+        $action->execute(
+            $this->terminatingContractId,
+            TerminateContractData::fromForm($this->terminateForm)
+        );
 
         $this->showTerminateModal = false;
         $this->terminatingContractId = null;

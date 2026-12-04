@@ -14,8 +14,18 @@ return new class extends Migration
         });
     }
 
+    /**
+     * الفهرس قبل العمود: SQLite تحذف العمود وتُبقي الفهرس معلَّقاً على
+     * عمودٍ لم يعد موجوداً، فتفشل أول عملية بعدها بـ
+     * «error in index notifications_snoozed_until_index after drop
+     * column». كُشف بتشغيل الترحيلات نزولاً في CI.
+     */
     public function down(): void
     {
+        Schema::table('notifications', function (Blueprint $table) {
+            $table->dropIndex(['snoozed_until']);
+        });
+
         Schema::table('notifications', function (Blueprint $table) {
             $table->dropColumn('snoozed_until');
         });

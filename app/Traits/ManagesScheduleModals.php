@@ -18,6 +18,11 @@ use Illuminate\Validation\ValidationException;
  */
 trait ManagesScheduleModals
 {
+    // الحارس يأتي مع المودالات لا بجوارها: كومبوننت يستعمل هذا
+    // التريت يحصل على requirePermission حتماً، فلا يبقى احتمال أن
+    // يُنسى فيصير الفعل مكشوفاً بلا أن يظهر ذلك في أي سطر.
+    use HasPermissionGuard;
+
     // ─── حالة مودال الدفعة ───────────────────────────
     public bool $showPaymentModal = false;
     public ?int $payingScheduleId = null;
@@ -122,8 +127,22 @@ trait ManagesScheduleModals
         $this->showNoteModal  = true;
     }
 
+    /**
+     * الملاحظة حقل مالي يُقرأ في التحصيل والمتابعة، لا تعليق تحرير:
+     * «وعد بالدفع الخميس» أو «حُوّل على الحساب الآخر». وكان هذا الفعل
+     * الوحيد في الجداول الثلاثة بلا حارس، فكل دور يملك payments.view
+     * كان يكتب فيه — ومنهم viewer و property_manager.
+     *
+     * payments.edit معرَّفة في RolePermissionSeeder وممنوحة للمحاسب
+     * ومحجوبة عنهما، فتوزيع الأدوار كان صحيحاً أصلاً والناقص الفحص.
+     * وهي كانت الصلاحية الوحيدة في النظام المعلَنة بلا أي استخدام.
+     */
     public function saveNote(): void
     {
+        if (! $this->requirePermission('payments.edit')) {
+            return;
+        }
+
         $this->findSchedule($this->noteScheduleId)
             ->update(['notes' => trim($this->noteText) ?: null]);
 

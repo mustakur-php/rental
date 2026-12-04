@@ -9,43 +9,55 @@ use Spatie\Permission\Models\Role;
 class RolePermissionSeeder extends Seeder
 {
     /**
-     * جميع الصلاحيات مجمّعة حسب المجال
+     * جميع الصلاحيات مجمّعة حسب المجال.
+     *
+     * دالّة ساكنة لا خاصية: الاختبارات كانت تحمل نسخة يدوية من هذه
+     * القائمة في TestCase، وقد تباعدت النسختان فعلاً (نقص فيها
+     * payments.edit و maintenance.delete). والنتيجة خبيثة: المدير
+     * العام في الاختبارات يُمنح Permission::all() فلا يملك صلاحية
+     * غائبة عن قاعدة بيانات الاختبار، فيمرّ حارسٌ جديد عليها بلا
+     * اختبار أو يُسقط اختبارات صحيحة. المصدر الآن واحد.
+     *
+     * @return list<string>
      */
-    private array $permissions = [
-        // ── العقارات ──────────────────────────────────
-        'properties.view', 'properties.create', 'properties.edit', 'properties.archive',
+    public static function allPermissions(): array
+    {
+        return [
+            // ── العقارات ──────────────────────────────────
+            'properties.view', 'properties.create', 'properties.edit', 'properties.archive',
 
-        // ── الوحدات ───────────────────────────────────
-        'units.view', 'units.create', 'units.edit', 'units.archive',
+            // ── الوحدات ───────────────────────────────────
+            'units.view', 'units.create', 'units.edit', 'units.archive',
 
-        // ── العقود ────────────────────────────────────
-        'contracts.view', 'contracts.create', 'contracts.edit', 'contracts.terminate', 'contracts.archive',
+            // ── العقود ────────────────────────────────────
+            'contracts.view', 'contracts.create', 'contracts.edit', 'contracts.terminate', 'contracts.archive',
 
-        // ── الدفعات ───────────────────────────────────
-        'payments.view', 'payments.create', 'payments.edit',
+            // ── الدفعات ───────────────────────────────────
+            'payments.view', 'payments.create', 'payments.edit',
 
-        // ── المستأجرون ────────────────────────────────
-        'tenants.view', 'tenants.create', 'tenants.edit', 'tenants.archive',
+            // ── المستأجرون ────────────────────────────────
+            'tenants.view', 'tenants.create', 'tenants.edit', 'tenants.archive',
 
-        // ── التقارير ──────────────────────────────────
-        'reports.view',
+            // ── التقارير ──────────────────────────────────
+            'reports.view',
 
-        // ── الصيانة ───────────────────────────────────
-        'maintenance.view', 'maintenance.create', 'maintenance.edit', 'maintenance.delete',
+            // ── الصيانة ───────────────────────────────────
+            'maintenance.view', 'maintenance.create', 'maintenance.edit', 'maintenance.delete',
 
-        // ── الشركات ───────────────────────────────────
-        'companies.view', 'companies.create', 'companies.edit', 'companies.archive',
+            // ── الشركات ───────────────────────────────────
+            'companies.view', 'companies.create', 'companies.edit', 'companies.archive',
 
-        // ── المستخدمون والأدوار ───────────────────────
-        'users.view', 'users.create', 'users.edit', 'users.deactivate',
-        'roles.view', 'roles.edit',
+            // ── المستخدمون والأدوار ───────────────────────
+            'users.view', 'users.create', 'users.edit', 'users.deactivate',
+            'roles.view', 'roles.edit',
 
-        // ── سجل الحركات ──────────────────────────────
-        'activity.view',
+            // ── سجل الحركات ──────────────────────────────
+            'activity.view',
 
-        // ── التنبيهات والأرشيف ───────────────────────
-        'notifications.view', 'archive.view',
-    ];
+            // ── التنبيهات والأرشيف ───────────────────────
+            'notifications.view', 'archive.view',
+        ];
+    }
 
     /**
      * صلاحيات كل دور
@@ -117,8 +129,10 @@ class RolePermissionSeeder extends Seeder
 
     public function run(): void
     {
+        $permissions = self::allPermissions();
+
         // إنشاء جميع الصلاحيات
-        foreach ($this->permissions as $permission) {
+        foreach ($permissions as $permission) {
             Permission::firstOrCreate([
                 'name'       => $permission,
                 'guard_name' => 'web',
@@ -142,6 +156,6 @@ class RolePermissionSeeder extends Seeder
             }
         }
 
-        $this->command?->info('✅ تم إنشاء ' . count($this->permissions) . ' صلاحية و ' . count($this->roles) . ' دور');
+        $this->command?->info('✅ تم إنشاء ' . count($permissions) . ' صلاحية و ' . count($this->roles) . ' دور');
     }
 }

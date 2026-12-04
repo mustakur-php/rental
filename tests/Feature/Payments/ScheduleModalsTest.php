@@ -304,7 +304,67 @@ class ScheduleModalsTest extends TestCase
         );
     }
 
+    // ───────────────────── الصلاحيات ─────────────────────
+
+    #[DataProvider('components')]
+    public function test_saving_a_note_requires_the_edit_permission(string $component, string $seeder): void
+    {
+        // الملاحظة على القسط حقل مالي يُقرأ في المتابعة والتحصيل: «وعد
+        // بالدفع الخميس» أو «حُوّل على الحساب الآخر». وكان saveNote
+        // الفعل الوحيد في الجداول الثلاثة بلا حارس، فكل دور يملك
+        // payments.view — ومنه viewer و property_manager — يكتب فيه.
+        $schedule = $this->{$seeder}();
+        $schedule->update(['notes' => 'الأصل']);
+        $this->loginWithOnlyViewPermissions();
+
+        $this->mountFor($component, $schedule)
+            ->call('openNoteModal', $schedule->id)
+            ->set('noteText', 'كتبها من لا يملك الصلاحية')
+            ->call('saveNote');
+
+        $this->assertSame(
+            'الأصل',
+            $schedule->fresh()->notes,
+            'حُرّرت ملاحظة مالية بلا صلاحية payments.edit'
+        );
+    }
+
+    #[DataProvider('components')]
+    public function test_the_edit_permission_is_enough_to_save_a_note(string $component, string $seeder): void
+    {
+        // الوجه الآخر: الحارس يجب أن يسمح بـ payments.edit وحدها، لا
+        // أن يشترط صلاحيةً أوسع. بلا هذه الحالة يمرّ حارسٌ مشدود
+        // أكثر من اللازم (payments.create مثلاً) ويُعطّل عمل المحاسب.
+        $schedule = $this->{$seeder}();
+        $this->loginWithPermissions(['payments.view', 'payments.edit', 'contracts.view', 'properties.view']);
+
+        $this->mountFor($component, $schedule)
+            ->call('openNoteModal', $schedule->id)
+            ->set('noteText', 'وعد بالدفع الخميس')
+            ->call('saveNote')
+            ->assertSet('showNoteModal', false);
+
+        $this->assertSame('وعد بالدفع الخميس', $schedule->fresh()->notes);
+    }
+
     // ───────────────────── التهيئة ─────────────────────
+
+    /** دور بصلاحيات محدّدة بالاسم، لاختبار طرفَي الحارس */
+    private function loginWithPermissions(array $permissions): void
+    {
+        $this->ensurePermissionsExist();
+
+        $role = \Spatie\Permission\Models\Role::firstOrCreate(
+            ['name' => 'scoped_'.md5(implode(',', $permissions)), 'guard_name' => 'web'],
+            ['description' => 'دور اختباري']
+        );
+        $role->syncPermissions($permissions);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $user = \App\Models\User::factory()->create(['status' => 'active']);
+        $user->assignRole($role);
+        $this->actingAs($user);
+    }
 
     private function loginWithOnlyViewPermissions(): void
     {

@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Models\User;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
@@ -34,26 +35,17 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Create the minimum set of permissions required for tests.
+     * تُنشئ كل صلاحيات النظام في قاعدة بيانات الاختبار.
+     *
+     * القائمة تأتي من الـ seeder لا من نسخة هنا. كانت نسخةً يدوية
+     * تباعدت عنه فعلاً: نقصتها payments.edit و maintenance.delete.
+     * وأثر ذلك ليس اختباراً ناقصاً بل اختباراً كاذباً — loginAsSuperAdmin
+     * يمنح Permission::all()، فصلاحية غائبة هنا لا يملكها أحد في
+     * الاختبارات، فيبدو حارسٌ صحيح كأنه يكسر النظام.
      */
     protected function ensurePermissionsExist(): void
     {
-        $permissions = [
-            'properties.view', 'properties.create', 'properties.edit', 'properties.archive',
-            'units.view', 'units.create', 'units.edit', 'units.archive',
-            'tenants.view', 'tenants.create', 'tenants.edit', 'tenants.archive',
-            'contracts.view', 'contracts.create', 'contracts.edit', 'contracts.terminate', 'contracts.archive',
-            'payments.view', 'payments.create',
-            'maintenance.view', 'maintenance.create', 'maintenance.edit',
-            'companies.view', 'companies.create', 'companies.edit', 'companies.archive',
-            'reports.view',
-            'users.view', 'users.create', 'users.edit', 'users.deactivate',
-            'roles.view', 'roles.edit',
-            'activity.view',
-            'notifications.view', 'archive.view',
-        ];
-
-        foreach ($permissions as $permission) {
+        foreach (RolePermissionSeeder::allPermissions() as $permission) {
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
     }

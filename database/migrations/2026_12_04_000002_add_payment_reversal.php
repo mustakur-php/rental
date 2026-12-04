@@ -35,9 +35,17 @@ return new class extends Migration
 
     public function down(): void
     {
+        // المفتاح الأجنبي أولاً ثم الفهرس الفريد: MySQL تحتاج فهرساً
+        // على عمود المفتاح الأجنبي فترفض حذفه قبله بـ errno 1553،
+        // بينما SQLite تعيد بناء الجدول فلا تمانع أي ترتيب. وهذا
+        // الترتيب المقلوب مرّ خضراء على SQLite ولم يُكشف إلا على
+        // محرّك الإنتاج.
+        Schema::table('payments', function (Blueprint $table) {
+            $table->dropForeign(['reverses_payment_id']);
+        });
+
         Schema::table('payments', function (Blueprint $table) {
             $table->dropUnique(['reverses_payment_id']);
-            $table->dropForeign(['reverses_payment_id']);
             $table->dropColumn(['reverses_payment_id', 'reversal_reason']);
         });
     }

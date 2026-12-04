@@ -393,9 +393,9 @@ class CreateContractWizard extends Component
             ->notArchived()
             ->where('status', 'active')
             ->when($this->tenantSearch, fn ($q) => $q->where(function ($q) {
-                $q->where('name',         'like', '%'.$this->tenantSearch.'%')
-                  ->orWhere('national_id', 'like', '%'.$this->tenantSearch.'%')
-                  ->orWhere('code',        'like', '%'.$this->tenantSearch.'%');
+                // الهوية خرجت من المرشّح: العمود مشفَّر (CMP-02)
+                $q->where('name',  'like', '%'.$this->tenantSearch.'%')
+                  ->orWhere('code', 'like', '%'.$this->tenantSearch.'%');
             }))
             ->limit(10)->get();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Tenants;
 
+use App\Rules\UniqueNationalId;
 use App\Traits\HasPermissionGuard;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -134,7 +135,9 @@ class TenantIndex extends Component
 
     protected function rules(?int $ignoreId = null): array
     {
-        $uniqueNid = 'unique:tenants,national_id' . ($ignoreId ? ',' . $ignoreId : '');
+        // رقم الهوية مشفَّر، فقاعدة unique على عموده تمرّ دائماً بلا أن
+        // تجد تكراراً. الفرادة على البصمة — انظر App\Rules\UniqueNationalId.
+        $uniqueNid = new UniqueNationalId($ignoreId);
         $uniqueCr  = 'unique:tenants,commercial_registration' . ($ignoreId ? ',' . $ignoreId : '');
 
         return [
@@ -191,9 +194,12 @@ class TenantIndex extends Component
             ->withCount(['contracts', 'activeContracts'])
             ->when($this->search, function ($q) {
                 $q->where(function ($q) {
+                    // رقم الهوية خرج من المرشّح: العمود مشفَّر فالبحث
+                    // الجزئي عليه مستحيل، وإبقاؤه يُنتج مرشّحاً لا
+                    // يطابق شيئاً أبداً — وذلك أسوأ من إزالته لأنه
+                    // يبدو عاملاً.
                     $q->where('name',        'like', '%' . $this->search . '%')
                       ->orWhere('mobile',     'like', '%' . $this->search . '%')
-                      ->orWhere('national_id','like', '%' . $this->search . '%')
                       ->orWhere('code',       'like', '%' . $this->search . '%');
                 });
             })

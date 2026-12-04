@@ -31,7 +31,15 @@ class PropertyLease extends Model
         'vat_amount'     => 'decimal:2',
         'total_with_vat' => 'decimal:2',
         'archived_at'    => 'datetime',
+        // مشفَّر في مكانه (CMP-02): حساب بنكي يُحوَّل إليه إيجار المالك
+        'owner_iban'     => 'encrypted',
     ];
+
+    /**
+     * سجل الحركات يُسجّل كل حقول fillable بقيمها بعد فكّ التشفير،
+     * فبدون هذا الاستثناء يحمل activity_log كل آيبان بنص صريح.
+     */
+    protected array $activitylogExcept = ['owner_iban'];
 
     public function property(): BelongsTo
     {

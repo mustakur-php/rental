@@ -23,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
         Livewire::component('property-map-board', PropertyMapBoard::class);
 
         $this->throttleLivewireEndpoint();
+        $this->throttleApiEndpoints();
     }
 
     /**
@@ -36,6 +37,34 @@ class AppServiceProvider extends ServiceProvider
      * دقيقة مشروعة متطرفة (كتابة متصلة + فلاتر + مودالات) تقارب 150
      * طلباً. 300 تُبقي ضعف الهامش وتحدّ المهاجم عند 5 طلبات/ثانية.
      */
+    /**
+     * كبح واجهة الـ API.
+     *
+     * مجموعة api في لارافيل ١١ وما بعده لا تحمل throttle افتراضاً — خلافاً
+     * لما يُفترض — فنقاط القراءة كانت بلا حدٍّ إلا نقطة الدخول. والخادم
+     * نفسه الذي يشغّل الواجهة بـ pm.max_children = 5: رمزٌ واحد يضرب
+     * نقطةً بالتوازي يُسقط الموقع عن بقية المستخدمين، بحسابٍ مُصرَّح له.
+     *
+     * والحدّ بالرمز لا بالمستخدم: موظف له جوّال ولوحي لا يجب أن يُحدّ
+     * أحدهما بسبب الآخر، ورمزٌ مسروق يُحدّ وحده فلا يُعطّل صاحبه.
+     */
+    private function throttleApiEndpoints(): void
+    {
+        RateLimiter::for('api', function (Request $request) {
+            if ($token = $request->user()?->currentAccessToken()) {
+                return Limit::perMinute(120)->by('api-token:'.$token->id);
+            }
+
+            if ($user = $request->user()) {
+                return Limit::perMinute(120)->by('api-user:'.$user->id);
+            }
+
+            // بلا توثيق: الدخول وما يُرفض بـ 401. أضيق، لأن لا حاجة
+            // مشروعة لأكثر من ذلك.
+            return Limit::perMinute(30)->by('api-ip:'.$request->ip());
+        });
+    }
+
     private function throttleLivewireEndpoint(): void
     {
         RateLimiter::for('livewire', function (Request $request) {

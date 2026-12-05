@@ -6,6 +6,12 @@
       "runtimeExecutable": "php",
       "runtimeArgs": ["-S", "localhost:7788", "-t", "public/mockup"],
       "port": 7788
+    },
+    {
+      "name": "rental",
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["artisan", "serve", "--port=8080"],
+      "port": 8080
     }
   ]
 }

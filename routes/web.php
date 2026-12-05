@@ -23,6 +23,7 @@ use App\Livewire\Units\UnitShow;
 use App\Livewire\Users\UserIndex;
 use App\Livewire\Users\RoleIndex;
 use App\Livewire\ActivityLog\ActivityLogIndex;
+use App\Livewire\Account\MyDevices;
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', Login::class)->name('login');
@@ -38,6 +39,12 @@ Route::post('/logout', function () {
 Route::middleware('auth')->group(function () {
     Route::get('/', MainDashboard::class)->name('dashboard');
     Route::get('/notifications', NotificationCenter::class)->middleware('permission:notifications.view')->name('notifications.index');
+
+    // ── حسابي ─────────────────────────────────────────
+    // بلا حارس صلاحية بقصد: رؤية رموز نفسك وإبطالها ليست صلاحيةً تُمنح
+    // وتُسحب. وحارسٌ هنا يعني أن موظفاً ضُيّق دوره لا يستطيع إبطال جهازه
+    // المفقود، فيبقى الرمز حيّاً تسعين يوماً — وهو عكس المقصود.
+    Route::get('/my-devices', MyDevices::class)->name('account.devices');
 
     // ── العقارات ──────────────────────────────────────
     Route::middleware('permission:properties.view')->group(function () {

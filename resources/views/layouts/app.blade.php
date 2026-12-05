@@ -123,6 +123,14 @@
                         <div class="truncate text-xs text-rose-300">{{ auth()->user()->email ?? '' }}</div>
                     </div>
                 </div>
+                {{-- أجهزتي: بلا شرط صلاحية — كل موظف يحقّ له إبطال رموز أجهزته --}}
+                <a href="{{ route('account.devices') }}"
+                    class="mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition hover:bg-rose-800/50 hover:text-white {{ request()->routeIs('account.devices') ? 'bg-rose-800/60 text-white' : 'text-rose-200' }}">
+                    <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 1.5h3m-7.5 3h12a1.5 1.5 0 011.5 1.5v12a1.5 1.5 0 01-1.5 1.5H6a1.5 1.5 0 01-1.5-1.5V6A1.5 1.5 0 016 4.5zm4.5 14.25h3"/>
+                    </svg>
+                    أجهزتي
+                </a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
                     <button type="submit"

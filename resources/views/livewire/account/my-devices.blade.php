@@ -80,10 +80,8 @@
                         {{-- آخر استعمال --}}
                         <td class="whitespace-nowrap px-5 py-4 text-slate-600">
                             @if($token->last_used_at)
-                                {{-- locale('ar') صراحةً: APP_LOCALE=en في هذا النظام، و diffForHumans
-                                     بلا تحديد تطبع «2 hours ago» وسط جدولٍ عربي من اليمين لليسار --}}
                                 <span title="{{ $token->last_used_at->format('Y-m-d H:i') }}">
-                                    {{ $token->last_used_at->locale('ar')->diffForHumans() }}
+                                    {{ $token->last_used_at->diffForHumans() }}
                                 </span>
                             @else
                                 <span class="text-slate-400" title="أُصدر الرمز ولم يُستعمل في أي طلب بعد">لم يُستعمل</span>

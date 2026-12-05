@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Domains\Map\Livewire\PropertyMapBoard;
+use Carbon\Carbon;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -22,8 +23,26 @@ class AppServiceProvider extends ServiceProvider
         // تسجيل مكوّنات Livewire الموجودة خارج App\Livewire
         Livewire::component('property-map-board', PropertyMapBoard::class);
 
+        $this->localizeRelativeDates();
         $this->throttleLivewireEndpoint();
         $this->throttleApiEndpoints();
+    }
+
+    /**
+     * الوقت النسبي بالعربية.
+     *
+     * الواجهة عربية بالكامل من اليمين لليسار، و diffForHumans كانت تطبع
+     * «2 hours ago» و«3 days» وسطها في ستة مواضع: مركز التنبيهات (مرتان)
+     * وسجل الحركات وشاشة المستخدمين وتحذير المزامنة وشاشة الأجهزة.
+     *
+     * ولغة Carbon وحدها لا APP_LOCALE: لا يوجد مجلد lang/ في هذا المستودع،
+     * فالنظام يعتمد على رسائل لارافيل الإنجليزية المدمجة. جعل APP_LOCALE=ar
+     * بلا ترجماتٍ منصَّبة يُفرغ رسائل التحقق من النموذج — إصلاحُ تاريخٍ
+     * يكسر كل رسالة خطأ في كل نموذج. فالتضييق على Carbon مقصود.
+     */
+    private function localizeRelativeDates(): void
+    {
+        Carbon::setLocale('ar');
     }
 
     /**

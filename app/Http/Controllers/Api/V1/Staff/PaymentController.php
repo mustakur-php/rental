@@ -7,7 +7,6 @@ use App\Domains\Payment\Actions\ReversePaymentAction;
 use App\Domains\Payment\Models\Payment;
 use App\Enums\PaymentMethod;
 use App\Http\Resources\Api\V1\PaymentResource;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -79,22 +78,8 @@ class PaymentController extends ApiController
             'idempotency_key.max' => 'مفتاح منع التكرار يجب ألا يتجاوز 64 محرفاً.',
         ]);
 
-        $key = $this->scopedIdempotencyKey($request, $data['idempotency_key']);
-
-        // الحارس الفعلي هو القيد الفريد أدناه لا هذا السطر: حذفُه يُبقي
-        // السلوك صحيحاً تماماً — الإدراج يُرفض، والالتقاط يُعيد الدفعة
-        // الأولى. وهذا تحسينٌ لا حماية، ويُقال صراحةً كي لا يُقرأ كحارسٍ
-        // فيُعتمد عليه وحده يوماً ما.
-        //
-        // وقيمته أن الإعادة — وهي الحالة المتوقَّعة من جوّالٍ على شبكة
-        // متقطّعة — تُكلّف قراءةً مفهرسة واحدة بدل معاملةٍ كاملة تقفل
-        // صفّ القسط ثم تُدرج إدراجاً فاشلاً ثم تتراجع.
-        if ($existing = Payment::where('idempotency_key', $key)->first()) {
-            return $this->replay($existing);
-        }
-
-        try {
-            $payment = $action->execute([
+        return $this->idempotent($request, $data['idempotency_key'], PaymentResource::class,
+            fn (string $key) => $action->execute([
                 'payment_schedule_id' => $data['payment_schedule_id'],
                 'amount' => $data['amount'],
                 'payment_method' => $data['payment_method'],
@@ -102,22 +87,8 @@ class PaymentController extends ApiController
                 'reference_number' => $data['reference_number'],
                 'notes' => $data['notes'] ?? null,
                 'idempotency_key' => $key,
-            ]);
-        } catch (QueryException $e) {
-            // طلبٌ موازٍ سبقنا بالمفتاح نفسه. لا نفحص رمز الخطأ لأنه
-            // يختلف بين MySQL و SQLite: نسأل الجدول، فإن وُجدت الدفعة
-            // فالسباق هو التفسير؛ وإلا فالخطأ شيءٌ آخر ولا نبتلعه.
-            if ($raced = Payment::where('idempotency_key', $key)->first()) {
-                return $this->replay($raced);
-            }
-
-            throw $e;
-        }
-
-        return PaymentResource::make($payment)
-            ->additional(['replayed' => false])
-            ->response()
-            ->setStatusCode(201);
+                'user_id' => $request->user()->id,
+            ]));
     }
 
     /**
@@ -145,27 +116,5 @@ class PaymentController extends ApiController
         return PaymentResource::make($reversal)
             ->response()
             ->setStatusCode(201);
-    }
-
-    /**
-     * الإعادة تُرجع 200 لا 201: العميل يحتاج أن يُفرّق بين «سُجّلت الآن»
-     * و«كانت مسجّلة»، وإلا عدّ كل إعادةِ إرسالٍ دفعةً جديدة في واجهته.
-     */
-    private function replay(Payment $payment)
-    {
-        return PaymentResource::make($payment)
-            ->additional(['replayed' => true])
-            ->response()
-            ->setStatusCode(200);
-    }
-
-    /**
-     * المفتاح مربوطٌ بصاحبه: «invoice-7» من موظفَين مختلفَين طلبان
-     * مختلفان، وتصادمهما كان سيُعيد لأحدهما دفعة الآخر — وهي دفعةٌ على
-     * عقدٍ قد لا يملك حتى رؤيته.
-     */
-    private function scopedIdempotencyKey(Request $request, string $key): string
-    {
-        return hash('sha256', $request->user()->id.'|'.$key);
     }
 }

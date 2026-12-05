@@ -280,8 +280,11 @@ class StaffPaymentWriteTest extends TestCase
         $this->apiAs($token)->postJson('/api/v1/staff/payments',
             $this->body($schedule, ['idempotency_key' => 'field-visit-91']))->assertCreated();
 
-        $this->assertDatabaseMissing('payments', ['idempotency_key' => 'field-visit-91']);
-        $this->assertSame(64, strlen((string) Payment::first()->idempotency_key));
+        $this->assertDatabaseMissing('idempotency_keys', ['key' => 'field-visit-91']);
+
+        $stored = \App\Support\Api\IdempotencyKey::firstOrFail();
+        $this->assertSame(64, strlen($stored->key));
+        $this->assertSame(Payment::first()->id, $stored->subject_id);
     }
 
     public function test_the_screen_path_still_writes_without_a_key(): void

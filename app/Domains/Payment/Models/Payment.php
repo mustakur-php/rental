@@ -22,7 +22,6 @@ class Payment extends Model
 
     protected $fillable = [
         'code',
-        'idempotency_key',
         'contract_id',
         'payment_schedule_id',
         'reverses_payment_id',

@@ -7,6 +7,7 @@ use App\Domains\Payment\Models\PaymentSchedule;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentScheduleStatus;
 use App\Enums\PaymentStatus;
+use App\Support\Api\IdempotencyKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -49,9 +50,6 @@ class RegisterPaymentAction
 
             $payment = Payment::query()->create([
                 'code'                => $this->generateCode(),
-                // null من الشاشة، وتلبيدةٌ من الـ API. القيد الفريد في
-                // قاعدة البيانات يسمح بأي عدد من NULL، فالشاشة لا تتأثر.
-                'idempotency_key'     => $data['idempotency_key'] ?? null,
                 'contract_id'         => $contract->id,
                 'payment_schedule_id' => $schedule->id,
                 'tenant_id'           => $contract->tenant_id,
@@ -76,6 +74,11 @@ class RegisterPaymentAction
                     ? PaymentScheduleStatus::Paid->value
                     : PaymentScheduleStatus::Partial->value,
             ]);
+
+            // داخل المعاملة لا قبلها: مفتاحٌ يُحجز ثم تفشل الكتابة يردّ
+            // إعادةَ المحاولة المشروعة بـ «سبق تنفيذه» ولا دفعةَ في
+            // الجدول. والشاشة تُمرّر null فلا يُسجَّل لها شيء.
+            IdempotencyKey::remember($data['idempotency_key'] ?? null, $payment, $data['user_id'] ?? null);
 
             return $payment;
         });

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\Staff\AuthController;
 use App\Http\Controllers\Api\V1\Staff\ContractController;
+use App\Http\Controllers\Api\V1\Staff\LeaseScheduleController;
 use App\Http\Controllers\Api\V1\Staff\PaymentController;
 use App\Http\Controllers\Api\V1\Staff\PropertyController;
 use App\Http\Controllers\Api\V1\Staff\TenantController;
@@ -66,6 +67,12 @@ Route::prefix('v1/staff')->middleware('throttle:api')->group(function () {
         Route::middleware('api.can:payments.view')->group(function () {
             Route::get('payments', [PaymentController::class, 'index']);
             Route::get('payments/{payment}', [PaymentController::class, 'show']);
+
+            // أقساط الملاك: ما يدفعه المكتب لا ما يُحصَّل منه. مسارٌ
+            // منفصل لأنه كيانٌ آخر — بلا صفّ دفعة وبلا قيد معاكس —
+            // وصلاحيةٌ واحدة لأن الشاشة توحّدهما تحت payments.
+            Route::get('lease-schedules', [LeaseScheduleController::class, 'index']);
+            Route::get('lease-schedules/{leaseSchedule}', [LeaseScheduleController::class, 'show']);
         });
 
         // ── الكتابة ──────────────────────────────────
@@ -78,6 +85,10 @@ Route::prefix('v1/staff')->middleware('throttle:api')->group(function () {
             Route::post('payments', [PaymentController::class, 'store'])
                 ->middleware('api.can:payments.create')
                 ->name('api.staff.payments.store');
+
+            Route::post('lease-schedules/{leaseSchedule}/payments', [LeaseScheduleController::class, 'store'])
+                ->middleware('api.can:payments.create')
+                ->name('api.staff.lease-schedules.pay');
 
             // التصحيح بـ payments.edit لا payments.create: قرارٌ قائم في
             // الشاشة (ContractSchedule) ولا يُستحدث له هنا تقسيمٌ مخالف،

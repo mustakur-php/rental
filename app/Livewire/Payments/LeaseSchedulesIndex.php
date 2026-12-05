@@ -6,9 +6,9 @@ use App\Traits\HasPermissionGuard;
 use App\Traits\ManagesScheduleModals;
 use Livewire\Component;
 use Livewire\WithPagination;
+use App\Domains\Property\Actions\RegisterLeasePaymentAction;
 use App\Domains\Property\Models\Property;
 use App\Domains\Property\Models\PropertyLeaseSchedule;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class LeaseSchedulesIndex extends Component
@@ -37,40 +37,35 @@ class LeaseSchedulesIndex extends Component
     public function updatingProperty(): void { $this->resetPage(); }
 
     /**
-     * أقساط الملاك لا تمرّ بـ RegisterPaymentAction: لا جدول مدفوعات
-     * منفصل لها، فالمنطق المالي هنا داخل المعاملة مباشرةً.
+     * أقساط الملاك لها فعلها الخاص (RegisterLeasePaymentAction) لا فعل
+     * المستأجرين: لا صفّ في جدول payments لها، والسداد يُسجَّل بتعديل
+     * القسط نفسه. والكومبوننت هنا لا يحسب مالاً — يُحوّل ويُعيد رسم
+     * الأخطاء على حقول الواجهة، كما يفعل نظيره بالضبط.
      */
-    public function registerPayment(): void
+    public function registerPayment(RegisterLeasePaymentAction $action): void
     {
         if (! $this->requirePermission('payments.create')) return;
 
         $this->validatePaymentForm();
 
-        DB::transaction(function () {
-            $schedule = PropertyLeaseSchedule::lockForUpdate()->findOrFail($this->payingScheduleId);
-
-            $amount = (float) $this->paymentForm['amount'];
-
-            if ($amount > (float) $schedule->remaining_amount) {
-                $this->addError('paymentForm.amount', 'المبلغ أكبر من المبلغ المتبقي');
-                throw ValidationException::withMessages([
-                    'paymentForm.amount' => 'المبلغ أكبر من المبلغ المتبقي',
-                ]);
+        try {
+            $action->execute([
+                'property_lease_schedule_id' => $this->payingScheduleId,
+                'amount'                     => $this->paymentForm['amount'],
+                'payment_method'             => $this->paymentForm['payment_method'],
+                'paid_at'                    => $this->paymentForm['paid_at'],
+                'reference_number'           => $this->paymentForm['reference_number'],
+                'notes'                      => $this->paymentForm['notes'],
+                'user_id'                    => auth()->id(),
+            ]);
+        } catch (ValidationException $e) {
+            // مفاتيح الفعل ('amount') ليست مفاتيح الواجهة ('paymentForm.amount')
+            foreach ($e->errors() as $field => $messages) {
+                $this->addError('paymentForm.'.$field, $messages[0]);
             }
 
-            $paidAmount      = round((float) $schedule->paid_amount + $amount, 2);
-            $remainingAmount = round(max((float) $schedule->amount - $paidAmount, 0), 2);
-
-            $schedule->update([
-                'paid_amount'      => $paidAmount,
-                'remaining_amount' => $remainingAmount,
-                'paid_at'          => $remainingAmount <= 0 ? $this->paymentForm['paid_at'] : null,
-                'payment_method'   => $this->paymentForm['payment_method'],
-                'reference_number' => $this->paymentForm['reference_number'] ?: null,
-                'notes'            => $this->paymentForm['notes'] ?: null,
-                'status'           => $remainingAmount <= 0 ? 'paid' : 'partial',
-            ]);
-        });
+            return;
+        }
 
         $this->showPaymentModal = false;
         $this->dispatch('notify', message: 'تم تسجيل الدفعة بنجاح');

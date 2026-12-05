@@ -49,6 +49,9 @@ class RegisterPaymentAction
 
             $payment = Payment::query()->create([
                 'code'                => $this->generateCode(),
+                // null من الشاشة، وتلبيدةٌ من الـ API. القيد الفريد في
+                // قاعدة البيانات يسمح بأي عدد من NULL، فالشاشة لا تتأثر.
+                'idempotency_key'     => $data['idempotency_key'] ?? null,
                 'contract_id'         => $contract->id,
                 'payment_schedule_id' => $schedule->id,
                 'tenant_id'           => $contract->tenant_id,

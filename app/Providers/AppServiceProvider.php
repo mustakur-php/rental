@@ -82,6 +82,21 @@ class AppServiceProvider extends ServiceProvider
             // مشروعة لأكثر من ذلك.
             return Limit::perMinute(30)->by('api-ip:'.$request->ip());
         });
+
+        // الكتابة المالية: 20 في الدقيقة. محاسبٌ يُدخل دفعةً كل عشر ثوانٍ
+        // متواصلةً لا يقترب من الحدّ، ورمزٌ مسروق لا يكتب مئة سطرٍ قبل أن
+        // يُلاحَظ. والحدّ بالرمز لا بالمستخدم، كحدّ القراءة.
+        RateLimiter::for('api-write', function (Request $request) {
+            if ($token = $request->user()?->currentAccessToken()) {
+                return Limit::perMinute(20)->by('api-write-token:'.$token->id);
+            }
+
+            if ($user = $request->user()) {
+                return Limit::perMinute(20)->by('api-write-user:'.$user->id);
+            }
+
+            return Limit::perMinute(5)->by('api-write-ip:'.$request->ip());
+        });
     }
 
     private function throttleLivewireEndpoint(): void

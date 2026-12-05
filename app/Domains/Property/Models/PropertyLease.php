@@ -41,6 +41,18 @@ class PropertyLease extends Model
      */
     protected array $activitylogExcept = ['owner_iban'];
 
+    /**
+     * يُحجب عن التسلسل كما يُحجب رقم الهوية في Tenant: التشفير في مكانه
+     * يحمي القرص، و cast المشفَّر يفكّ التشفير عند القراءة فيعيده toJson
+     * نصّاً صريحاً. والآيبان حساب بنكي يُحوَّل إليه المال — أثقل من معرّف.
+     *
+     * واسم المالك وجوّاله ليسا محجوبين: تطبيق الموظفين يحتاجهما، والحجب
+     * هنا لما لا يحتاجه مخرَجٌ أبداً.
+     */
+    protected $hidden = [
+        'owner_iban',
+    ];
+
     public function property(): BelongsTo
     {
         return $this->belongsTo(Property::class);
